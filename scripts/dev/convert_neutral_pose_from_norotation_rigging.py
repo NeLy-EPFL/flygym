@@ -7,12 +7,12 @@ import numpy as np
 
 from flygym.anatomy import (
     Skeleton,
-    JointPreset,
+    FusedTrochanterFemurJointPreset,
     JointDOF,
     ActuatedDOFPreset,
-    ContactBodiesPreset,
+    FusedTrochanterFemurContactBodiesPreset,
 )
-from flygym.compose import Fly, ActuatorType, KinematicPose, FlatGroundWorld
+from flygym.compose import NeuroMechFly, ActuatorType, KinematicPose, FlatGroundWorld
 from flygym.rendering import launch_interactive_viewer
 from flygym.utils.math import Rotation3D
 from flygym.utils.pose_conversion import convert_pose_axis_order
@@ -355,17 +355,22 @@ joint_angles:
   c_thorax-l_wing-pitch: -3
 """
 
-joint_preset = JointPreset.ALL_BIOLOGICAL
+# This script made the KinematicPosePreset.NEUTRAL pose of the wangchen2023 body
+# (fused trochanterfemur), whose rigging is given above.
+body_version = "wangchen2023"
+joint_preset = FusedTrochanterFemurJointPreset.ALL_BIOLOGICAL
 actuated_dofs = ActuatedDOFPreset.LEGS_ACTIVE_ONLY
 actuator_type = ActuatorType.POSITION
 actuator_position_gain = 50.0
 spawn_position = (0, 0, 0.8)  # xyz in mm
 spawn_rotation = Rotation3D("quat", (1, 0, 0, 0))  # wxyz in quaternion
-bodysegs_with_ground_contact = ContactBodiesPreset.LEGS_THORAX_ABDOMEN_HEAD
+bodysegs_with_ground_contact = (
+    FusedTrochanterFemurContactBodiesPreset.LEGS_THORAX_ABDOMEN_HEAD
+)
 
 
 def launch_viewer(neutral_pose: KinematicPose):
-    fly = Fly()
+    fly = NeuroMechFly(body_version=body_version)
 
     skeleton = Skeleton(joint_preset=joint_preset, axis_order=neutral_pose.axis_order)
     fly.add_joints(skeleton, neutral_pose)
@@ -450,7 +455,11 @@ if __name__ == "__main__":
         pose=norotation_neutral_pose,
         target_axis_order=norotation_neutral_pose.axis_order,
         joint_preset=joint_preset,
-        ref_fly_kwargs={"rigging_config_path": norotation_rigging_path},
+        ref_fly_kwargs={
+            "body_version": body_version,
+            "rigging_config_path": norotation_rigging_path,
+        },
+        fitted_fly_kwargs={"body_version": body_version},
     )
     launch_viewer(fitted_pose)
     write_pose_yaml(fitted_pose, output_path=Path("neutral_rigging_with_rotation.yaml"))
