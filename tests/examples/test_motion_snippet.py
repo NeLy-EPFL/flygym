@@ -23,7 +23,8 @@ def fly_for_snippet():
         axis_order=AxisOrder.YAW_PITCH_ROLL,
         joint_preset=JointPreset.LEGS_ONLY,
     )
-    fly = NeuroMechFly(name="snippet_fly")
+    # The snippet data uses the DoF names of the fused trochanterfemur
+    fly = NeuroMechFly(name="snippet_fly", body_version="wangchen2023")
     fly.add_joints(skeleton, neutral_pose=neutral_pose)
     actuated_dofs = skeleton.get_actuated_dofs_from_preset(
         ActuatedDOFPreset.LEGS_ACTIVE_ONLY

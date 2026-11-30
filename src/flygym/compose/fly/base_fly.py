@@ -143,7 +143,16 @@ class BaseFly(BaseCompositionElement):
         bodyseg_to_mjcfbody:
             Maps body segments to MJCF body elements.
         bodyseg_to_mjcfgeom:
-            Maps body segments to MJCF geometry elements.
+            Maps body segments to lists of their MJCF geom elements. These geoms
+            carry the mass of the segment and its contacts.
+        bodyseg_to_mjcfvisualgeom:
+            Maps body segments to lists of additional, visual-only MJCF geom
+            elements (no mass, no contacts), e.g. the claws of NeuroMechFly. Only
+            segments that have such geoms are included.
+        eye_map_path:
+            Path to the compound eye map (`.npz` file with `ommatidia_id_map` and
+            `pale_mask`) used to simulate the retina of this fly. If None, the
+            default of `flygym.vision.retina.Retina` is used.
         jointdof_to_mjcfjoint:
             Maps joint DOFs to MJCF joint elements.
         anatomicaljoint_to_mjcfsites:
@@ -172,6 +181,7 @@ class BaseFly(BaseCompositionElement):
     BASE_SKELETON_CLASS = Skeleton
     CONTACT_BODIES_PRESET_CLASS = ContactBodiesPreset
     LEG_LINKS = LEG_LINKS
+    eye_map_path: PathLike | None = None
 
     def __init__(
         self,
@@ -200,6 +210,7 @@ class BaseFly(BaseCompositionElement):
         self.bodyseg_to_mjcfmesh = {}
         self.bodyseg_to_mjcfbody = {}
         self.bodyseg_to_mjcfgeom = {}
+        self.bodyseg_to_mjcfvisualgeom = {}
         self.jointdof_to_mjcfjoint = {}
         self.jointdof_to_mjcfactuator_by_type = {ty: {} for ty in ActuatorType}
         self.leg_to_adhesionactuator = {}
@@ -644,11 +655,8 @@ class BaseFly(BaseCompositionElement):
                 **params["material"],
             )
 
-        for _, geoms in self.bodyseg_to_mjcfgeom.items():
-            for geom in geoms:
-                geom_name = geom.name
-                vis_set_name = lookup[geom_name]
-                geom.material = vis_set_name
+        for geom in self._iter_all_body_geoms():
+            geom.material = lookup[geom.name]
 
     def add_tracking_camera(
         self,
@@ -825,14 +833,18 @@ class BaseFly(BaseCompositionElement):
         )
         return body_element, [geom_element]
 
+    def _iter_all_body_geoms(self) -> Iterable[mj.MjsGeom]:
+        """Iterate over all body geoms, including visual-only ones."""
+        for geom_dict in (self.bodyseg_to_mjcfgeom, self.bodyseg_to_mjcfvisualgeom):
+            for geoms in geom_dict.values():
+                yield from geoms
+
     def _parse_visuals_config(
         self,
         visuals_config_path: PathLike,
     ) -> tuple[dict[str, dict], dict[BodySegment, dict]]:
         # Load visuals config and assign vis sets to geometry name
-        all_geom_names = [
-            geom.name for geoms in self.bodyseg_to_mjcfgeom.values() for geom in geoms
-        ]
+        all_geom_names = [geom.name for geom in self._iter_all_body_geoms()]
         with open(visuals_config_path) as f:
             vis_set_params_all = yaml.safe_load(f)
         all_matches_by_geomname = {k: [] for k in all_geom_names}

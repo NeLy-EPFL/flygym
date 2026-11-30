@@ -148,12 +148,12 @@ def download_all_assets() -> list[Path]:
     """
     # Imported lazily: each model owns its mesh-version constant, and those modules
     # import from this one, so a top-level import here would be circular.
-    from flygym.compose.fly.neuromechfly import NEUROMECHFLY_FULLSIZE_MESH_DIR
+    from flygym.compose.fly.neuromechfly import BODY_VERSIONS
     from flygym.compose.fly.flybody import FLYBODY_FULLSIZE_MESH_DIR
     from flygym.compose.fly.musculoskeletal import MUSCULOSKELETAL_MESH_DIR
 
     return [
-        lazy_load_asset_dir(NEUROMECHFLY_FULLSIZE_MESH_DIR),
+        *(lazy_load_asset_dir(v.fullsize_mesh_dir) for v in BODY_VERSIONS.values()),
         lazy_load_asset_dir(FLYBODY_FULLSIZE_MESH_DIR),
         lazy_load_asset_dir(MUSCULOSKELETAL_MESH_DIR),
     ]

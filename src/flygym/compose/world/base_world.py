@@ -281,11 +281,11 @@ class _GroundContactMixin:
             name=fly.name
         )
 
-        # Each Fly subclass (nmf, flybody, ...) has its own contact-bodies preset
-        # enum, so resolve strings against this fly's class and reject a preset
-        # belonging to a different fly type (its segments would be missing from
-        # this fly's bodyseg_to_mjcfgeom and fail later with an opaque KeyError).
-        preset_cls = type(fly).CONTACT_BODIES_PRESET_CLASS
+        # Each fly model (and NeuroMechFly body version) has its own contact-bodies
+        # preset enum, so resolve strings against this fly's preset class and reject
+        # a preset belonging to a different anatomy (its segments would be missing
+        # from this fly's bodyseg_to_mjcfgeom and fail later with an opaque KeyError).
+        preset_cls = fly.CONTACT_BODIES_PRESET_CLASS
         if isinstance(bodysegs_with_ground_contact, str):
             bodysegs_with_ground_contact = preset_cls(bodysegs_with_ground_contact)
         if isinstance(bodysegs_with_ground_contact, BaseContactBodiesPreset):

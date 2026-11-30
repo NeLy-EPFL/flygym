@@ -162,7 +162,9 @@ class TestGetBodyPositions:
         assert pos.shape[1] == 3
 
     def test_correct_number_of_bodies(self, simulation, fly_with_adhesion):
-        from flygym.anatomy import ALL_SEGMENT_NAMES
+        from flygym.anatomy import (
+            ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR as ALL_SEGMENT_NAMES,
+        )
 
         simulation.reset()
         pos = simulation.get_body_positions(fly_with_adhesion.name)
@@ -190,7 +192,9 @@ class TestGetBodyRotations:
         assert rots.shape[1] == 4  # quaternions
 
     def test_correct_number_of_bodies(self, simulation, fly_with_adhesion):
-        from flygym.anatomy import ALL_SEGMENT_NAMES
+        from flygym.anatomy import (
+            ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR as ALL_SEGMENT_NAMES,
+        )
 
         simulation.reset()
         rots = simulation.get_body_rotations(fly_with_adhesion.name)
@@ -256,14 +260,17 @@ class TestFusedBodySegments:
 class TestSeparateTrochanterFemur:
     def test_kinematics_match_fused_model(self, neutral_pose):
         sims = []
-        for fly_class, joint_preset in [
-            (NeuroMechFly, JointPreset.LEGS_ONLY),
+        for make_fly, joint_preset in [
             (
-                NeuroMechFlyWithSeparateTrochanterFemur,
+                lambda: NeuroMechFly(name="fly", body_version="wangchen2023"),
+                JointPreset.LEGS_ONLY,
+            ),
+            (
+                lambda: NeuroMechFlyWithSeparateTrochanterFemur(name="fly"),
                 SeparateTrochanterFemurJointPreset.LEGS_ONLY,
             ),
         ]:
-            fly = fly_class(name="fly")
+            fly = make_fly()
             skeleton = Skeleton(
                 axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=joint_preset
             )
@@ -614,13 +621,19 @@ class TestSetRenderer:
         from flygym.compose.fly import NeuroMechFly, ActuatorType
         from flygym.compose.world import TetheredWorld
         from flygym.compose.pose import KinematicPosePreset
-        from flygym.anatomy import AxisOrder, JointPreset, Skeleton, ActuatedDOFPreset
+        from flygym.anatomy import (
+            AxisOrder,
+            SeparateTrochanterFemurJointPreset,
+            Skeleton,
+            ActuatedDOFPreset,
+        )
 
         pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(
             AxisOrder.YAW_PITCH_ROLL
         )
         skeleton = Skeleton(
-            axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=JointPreset.LEGS_ONLY
+            axis_order=AxisOrder.YAW_PITCH_ROLL,
+            joint_preset=SeparateTrochanterFemurJointPreset.LEGS_ONLY,
         )
         fly = NeuroMechFly(name="renderer_test_fly")
         fly.add_joints(skeleton, neutral_pose=pose)
@@ -654,14 +667,20 @@ class TestSetRenderer:
         from flygym.compose.fly import NeuroMechFly, ActuatorType
         from flygym.compose.world import TetheredWorld
         from flygym.compose.pose import KinematicPosePreset
-        from flygym.anatomy import AxisOrder, JointPreset, Skeleton, ActuatedDOFPreset
+        from flygym.anatomy import (
+            AxisOrder,
+            SeparateTrochanterFemurJointPreset,
+            Skeleton,
+            ActuatedDOFPreset,
+        )
         from flygym.simulation import Simulation
 
         pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(
             AxisOrder.YAW_PITCH_ROLL
         )
         skeleton = Skeleton(
-            axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=JointPreset.LEGS_ONLY
+            axis_order=AxisOrder.YAW_PITCH_ROLL,
+            joint_preset=SeparateTrochanterFemurJointPreset.LEGS_ONLY,
         )
         fly = NeuroMechFly(name="profrender_fly")
         fly.add_joints(skeleton, neutral_pose=pose)

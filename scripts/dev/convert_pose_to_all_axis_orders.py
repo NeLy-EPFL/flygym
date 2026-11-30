@@ -7,11 +7,11 @@ to each other axis order (fitted by inverse kinematics, see
 and midline angles are written; flygym mirrors the left side to the right.
 
 Usage:
-    # wangchen2023 (default)
-    python scripts/dev/convert_pose_to_all_axis_orders.py
+    # wangchen2023
+    python scripts/dev/convert_pose_to_all_axis_orders.py --body-version wangchen2023
 
     # rev2026
-    python scripts/dev/convert_pose_to_all_axis_orders.py --pose-dir src/flygym/assets/model/neuromechfly_rev2026/pose --rigging-config-path src/flygym/assets/model/neuromechfly_rev2026/rigging.yaml --mesh-basedir src/flygym/assets/model/neuromechfly_rev2026/meshes --separate-trochanterfemur --decimals 1 --no-viewer
+    python scripts/dev/convert_pose_to_all_axis_orders.py --body-version rev2026 --decimals 1 --no-viewer
 """
 
 import argparse
@@ -22,7 +22,6 @@ import numpy as np
 import yaml
 from loguru import logger
 
-from flygym import assets_dir
 from flygym.anatomy import (
     Skeleton,
     ActuatedDOFPreset,
@@ -38,8 +37,8 @@ from flygym.compose import (
     FlatGroundWorld,
     KinematicPose,
     NeuroMechFly,
-    NeuroMechFlyWithSeparateTrochanterFemur,
 )
+from flygym.compose.fly.neuromechfly import BODY_VERSIONS
 from flygym.rendering import launch_interactive_viewer
 from flygym.utils.math import Rotation3D
 from flygym.utils.pose_conversion import convert_pose_axis_order, get_xpos0_xquat0
@@ -158,27 +157,17 @@ def write_pose_yaml(pose: KinematicPose, output_path: Path, decimals: int = 0):
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
+        "--body-version",
+        choices=list(BODY_VERSIONS),
+        required=True,
+        help="NeuroMechFly body version whose poses are converted.",
+    )
+    parser.add_argument(
         "--pose-dir",
         type=Path,
-        default=assets_dir / "model/neuromechfly/pose",
-        help="Folder with the `_manual_specs/` subfolder; outputs are written here.",
-    )
-    parser.add_argument(
-        "--rigging-config-path",
-        type=Path,
         default=None,
-        help="Rigging config of the fly model. Defaults to the model's default.",
-    )
-    parser.add_argument(
-        "--mesh-basedir",
-        type=Path,
-        default=None,
-        help="Mesh folder of the fly model. Defaults to the model's default.",
-    )
-    parser.add_argument(
-        "--separate-trochanterfemur",
-        action="store_true",
-        help="Use `NeuroMechFlyWithSeparateTrochanterFemur` instead of `NeuroMechFly`.",
+        help="Folder with the `_manual_specs/` subfolder; outputs are written here. "
+        "Defaults to the `pose` folder of the body version.",
     )
     parser.add_argument(
         "--decimals",
@@ -197,17 +186,15 @@ def parse_args() -> argparse.Namespace:
 if __name__ == "__main__":
     args = parse_args()
 
-    if args.separate_trochanterfemur:
-        fly_class = NeuroMechFlyWithSeparateTrochanterFemur
+    spec = BODY_VERSIONS[args.body_version]
+    if spec.separate_trochanterfemur:
         joint_preset = SeparateTrochanterFemurJointPreset.ALL_BIOLOGICAL
     else:
-        fly_class = NeuroMechFly
         joint_preset = JointPreset.ALL_BIOLOGICAL
-    fly_kwargs = {}
-    if args.rigging_config_path is not None:
-        fly_kwargs["rigging_config_path"] = args.rigging_config_path
-    if args.mesh_basedir is not None:
-        fly_kwargs["mesh_basedir"] = args.mesh_basedir
+    if args.pose_dir is None:
+        args.pose_dir = spec.model_dir / "pose"
+    fly_class = NeuroMechFly
+    fly_kwargs = {"body_version": args.body_version}
 
     for path in sorted(args.pose_dir.glob("_manual_specs/*.yaml")):
         pose_name = path.stem
