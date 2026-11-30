@@ -185,7 +185,9 @@ class Retina:
                 denom = 1 - (distortion_coefficient * dst_radius_norm_sq) + 1e-6
                 src_row = int(((dst_row_norm / denom + 1) * nrows) / 2)
                 src_col = int(((dst_col_norm / denom + 1) * ncols) / 2)
-                if 0 <= src_row < nrows and 0 <= src_col < ncols:
+                # Beyond the radius where denom <= 0, the mapping folds back onto
+                # mirrored copies of the image, so treat these pixels as out of bounds
+                if denom > 0 and 0 <= src_row < nrows and 0 <= src_col < ncols:
                     lookup[dst_row * ncols + dst_col] = src_row * ncols + src_col
         return lookup
 
@@ -355,7 +357,9 @@ class Retina:
                 src_col = int(((src_col_norm + 1) * ncols) / 2)
 
                 # if new pixel is in bounds copy from source pixel to destination pixel
-                if 0 <= src_row < nrows and 0 <= src_col < ncols:
+                # (beyond the radius where denom <= 0, the mapping folds back onto
+                # mirrored copies of the image, so these pixels are out of bounds)
+                if denom > 0 and 0 <= src_row < nrows and 0 <= src_col < ncols:
                     dst_img[dst_row][dst_col] = img[src_row][src_col]
 
         return dst_img
