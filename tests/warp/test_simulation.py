@@ -330,9 +330,7 @@ class TestSiteStateQueries:
         sim.step()
         gpu_site_xpos = sim.get_site_positions(fly.name).numpy()[0]
 
-        # sim.reset() does not forward-compute derived quantities on the CPU side
-        # either (mirroring mj_resetDataKeyframe), so explicitly reset + step the CPU
-        # reference here rather than relying on sim.mj_data being pre-populated.
+        # Reset + step the CPU reference the same way as the GPU worlds.
         mj.mj_resetDataKeyframe(sim.mj_model, sim.mj_data, sim._neutral_keyframe_id)
         mj.mj_step(sim.mj_model, sim.mj_data)
         cpu_site_xpos = sim.mj_data.site_xpos[sim._internal_siteids_by_fly[fly.name], :]

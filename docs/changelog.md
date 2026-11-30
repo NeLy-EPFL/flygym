@@ -3,6 +3,7 @@
 ## Version 2.1.2
 
 ### Changes
+- `Simulation.reset()` and `GPUSimulation.reset()` now recompute derived quantities (body and camera poses, site positions, ...) from the reset state, like `forward()`. Previously, these were stale until the first step, so for example vision queried right after a reset rendered from wrong camera poses.
 - Allowed Pillow 13 (`pillow>=11,<14`).
 
 ### Bug fixes
