@@ -70,7 +70,7 @@ How it differs from FlyGym's default rigid-body fly:
 
 | Aspect | FlyGym default | FlyMimic muscle model |
 | --- | --- | --- |
-| LF-leg links | `coxa → trochanterfemur (fused) → tibia → tarsus1..5` | `LFCoxa → LFTrochanter → LFFemur → LFTibia → LFTarsus1..5` |
+| LF-leg links | `coxa → trochanter → femur → tibia → tarsus1..5` (no joint between trochanter and femur; fused into `trochanterfemur` in the `wangchen2023` body) | `LFCoxa → LFTrochanter → LFFemur → LFTibia → LFTarsus1..5` |
 | Actuation | joint position/torque actuators | 15 Hill-type muscles (LF leg) via spatial tendons |
 | Passive joints | spring/damper from config | `stiffness = 0.4` + per-joint spring reference angles |
 | Other legs | all six actuated | LF muscle-driven; RF locked to 0; LM/LH passive |
