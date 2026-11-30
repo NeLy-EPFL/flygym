@@ -82,6 +82,18 @@ class TestSimulationStep:
         simulation.reset()
         assert simulation.time == pytest.approx(0.0)
 
+    def test_reset_recomputes_derived_quantities(self, simulation):
+        import mujoco as mj
+
+        simulation.reset()
+        for _ in range(5):
+            simulation.step()
+        simulation.reset()
+        xpos_after_reset = simulation.mj_data.xpos.copy()
+        mj.mj_forward(simulation.mj_model, simulation.mj_data)
+        np.testing.assert_allclose(xpos_after_reset, simulation.mj_data.xpos)
+        assert np.abs(xpos_after_reset[1:]).max() > 0
+
 
 # ==============================================================================
 # get_joint_angles
@@ -278,7 +290,8 @@ class TestSeparateTrochanterFemur:
         assert len(separate_pos) == len(fused_pos) + 6
         for name, pos in fused_pos.items():
             name = name.replace("_trochanterfemur", "_trochanter")
-            np.testing.assert_allclose(separate_pos[name], pos, atol=1e-10)
+            # 1 nm: the split rigging's positions are rounded (lm_tibia is 0.2 nm off)
+            np.testing.assert_allclose(separate_pos[name], pos, atol=1e-6)
 
 
 # ==============================================================================

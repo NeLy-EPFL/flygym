@@ -197,25 +197,26 @@ class TestReset:
         restored = sim.get_joint_angles(fly.name).numpy()
         np.testing.assert_allclose(restored, baseline, atol=1e-5)
 
-    def test_body_positions_are_stale_immediately_after_reset(self, gpu_bundle):
-        """Mirrors mj_resetDataKeyframe: reset() only restores state fields (qpos,
-        qvel, act, ctrl, mocap, time). Derived kinematic quantities like xpos are
-        not recomputed, so immediately after reset() -- before any step() -- they
-        still hold whatever was there before the reset, not the neutral pose.
-        """
+    def test_body_positions_correct_immediately_after_reset(self, gpu_bundle):
+        """reset() recomputes derived quantities, so body positions read right
+        after it (before any step()) match the reset state, not the stale state
+        from before the reset."""
         sim, fly, cam = gpu_bundle
         sim.reset()
-        sim.step()
-        after_step = sim.get_body_positions(fly.name).numpy().copy()
-
+        for _ in range(20):
+            sim.step()
         sim.reset()
-        still_stale = sim.get_body_positions(fly.name).numpy()
-        np.testing.assert_allclose(still_stale, after_step)
+        gpu_positions = sim.get_body_positions(fly.name).numpy()
+
+        mj.mj_resetDataKeyframe(sim.mj_model, sim.mj_data, sim._neutral_keyframe_id)
+        mj.mj_forward(sim.mj_model, sim.mj_data)
+        cpu_positions = Simulation.get_body_positions(sim, fly.name)
+        for world_positions in gpu_positions:
+            np.testing.assert_allclose(world_positions, cpu_positions, atol=1e-4)
 
     def test_body_poses_correct_after_reset_and_step(self, gpu_bundle):
-        """Once step() runs (which begins with a forward pass), derived kinematic
-        quantities catch up to the reset state. This includes segments fused into
-        their parent by `fusestatic`."""
+        """After reset() and a step, derived kinematic quantities match the CPU
+        reference. This includes segments fused into their parent by `fusestatic`."""
         sim, fly, cam = gpu_bundle
         for _ in range(20):
             sim.step()
@@ -330,9 +331,7 @@ class TestSiteStateQueries:
         sim.step()
         gpu_site_xpos = sim.get_site_positions(fly.name).numpy()[0]
 
-        # sim.reset() does not forward-compute derived quantities on the CPU side
-        # either (mirroring mj_resetDataKeyframe), so explicitly reset + step the CPU
-        # reference here rather than relying on sim.mj_data being pre-populated.
+        # Reset + step the CPU reference the same way as the GPU worlds.
         mj.mj_resetDataKeyframe(sim.mj_model, sim.mj_data, sim._neutral_keyframe_id)
         mj.mj_step(sim.mj_model, sim.mj_data)
         cpu_site_xpos = sim.mj_data.site_xpos[sim._internal_siteids_by_fly[fly.name], :]
