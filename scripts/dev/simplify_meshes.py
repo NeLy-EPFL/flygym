@@ -25,11 +25,22 @@ To publish a NEW version of the meshes:
 Remember to update ``metadata.yaml`` and, if applicable ``README`` files before
 uploading data to the S3 bucket.
 
+Midline meshes (`c_*`) are simplified with `mirror_by_xzplane=True`, which assumes
+they are symmetric about y = 0 of their segment frames. This holds for both mesh
+sets: in `wangchen2023` up to offsets below 10 um, in `rev2026` exactly
+(the midline meshes were recentered when they were exported).
+
 Usage:
+    # Default body version (wangchen2023)
     python scripts/dev/simplify_meshes.py
+
+    # rev2026, from the fullsize set in the local asset cache
+    python scripts/dev/simplify_meshes.py --input-dir ~/.cache/flygym_assets/neuromechfly_rev2026_fullsize_meshes_20261130a --output-dir src/flygym/assets/model/neuromechfly_rev2026/meshes/simplified_max2000faces
 """
 
+import argparse
 import shutil
+from pathlib import Path
 from dataclasses import dataclass, field
 
 import trimesh
@@ -81,9 +92,12 @@ def _simplify_with_mirror(mesh: trimesh.Trimesh, max_faces: int) -> trimesh.Trim
     # Simplify the half
     half_simplified = half.simplify_quadric_decimation(face_count=max_faces // 2)
 
-    # Snap any seam vertices that drifted slightly off y=0 back to the plane
-    seam_mask = np.abs(half_simplified.vertices[:, 1]) < 1e-4
-    half_simplified.vertices[seam_mask, 1] = 0.0
+    # Decimation moves seam vertices (on the open boundary at y = 0) off the plane.
+    # Snap them back so that the two halves can be stitched. Only boundary vertices
+    # are snapped: interior vertices close to the plane must keep their position.
+    edges, counts = np.unique(half_simplified.edges_sorted, axis=0, return_counts=True)
+    seam_vertex_ids = np.unique(edges[counts == 1])
+    half_simplified.vertices[seam_vertex_ids, 1] = 0.0
 
     # Mirror across XZ plane (negate Y), flip winding to match
     mirrored = half_simplified.copy()
@@ -171,17 +185,38 @@ def mesh_similarity(
     )
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument(
+        "--input-dir",
+        type=Path,
+        default=None,
+        help="Folder with the fullsize STL meshes. Defaults to the wangchen2023 "
+        "fullsize set (downloaded to the local asset cache if needed).",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=assets_dir / "model/neuromechfly/meshes/simplified_max2000faces",
+        help="Folder to write the simplified meshes and their metadata CSV to.",
+    )
+    parser.add_argument("--max-faces", type=int, default=2000)
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
     from flygym.utils.assets_lazy_loading import lazy_load_asset_dir
     from flygym.compose.fly.neuromechfly import NEUROMECHFLY_FULLSIZE_MESH_DIR
 
-    # The fullsize meshes are hosted on S3, not shipped with the package; pull
-    # them into the local cache if they are not already present.
-    MESH_DIR_FULLSIZE = lazy_load_asset_dir(NEUROMECHFLY_FULLSIZE_MESH_DIR)
-    MAX_FACES = 2000
-    MESH_DIR_REDUCED = (
-        assets_dir / f"model/neuromechfly/meshes/simplified_max{MAX_FACES}faces/"
-    )
+    args = parse_args()
+    MAX_FACES = args.max_faces
+    MESH_DIR_REDUCED = args.output_dir
+    if args.input_dir is None:
+        # The fullsize meshes are hosted on S3, not shipped with the package; pull
+        # them into the local cache if they are not already present.
+        MESH_DIR_FULLSIZE = lazy_load_asset_dir(NEUROMECHFLY_FULLSIZE_MESH_DIR)
+    else:
+        MESH_DIR_FULLSIZE = args.input_dir.expanduser()
 
     MESH_DIR_REDUCED.mkdir(exist_ok=True, parents=True)
 
