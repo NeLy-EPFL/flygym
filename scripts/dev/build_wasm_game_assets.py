@@ -42,7 +42,7 @@ import mujoco as mj
 import numpy as np
 import yaml
 from flygym import assets_dir
-from flygym.anatomy import ALL_SEGMENT_NAMES, ContactBodiesPreset
+from flygym.anatomy import ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR
 from flygym.compose import ContactParams, FlatGroundWorld
 from flygym.utils.math import Rotation3D
 from flygym.utils.mjcf import GEOM_TYPES
@@ -192,7 +192,8 @@ class SlalomGroundWorld(FlatGroundWorld):
         number of pairs added.
         """
         params = ContactParams()
-        segs = ContactBodiesPreset.LEGS_THORAX_ABDOMEN_HEAD.to_body_segments_list()
+        contact_preset = fly.CONTACT_BODIES_PRESET_CLASS.LEGS_THORAX_ABDOMEN_HEAD
+        segs = contact_preset.to_body_segments_list()
         fly_geoms = [g for seg in segs for g in fly.bodyseg_to_mjcfgeom[seg]]
         n = 0
         for pole_geom in self.pole_geoms:
@@ -373,7 +374,10 @@ def bake_preprogrammed_steps() -> dict:
 
 # --- per-geom colors (mirrors build_wasm_viewer_assets.py) ------------------
 def segment_colors() -> dict[str, list[float]]:
-    """Map each body segment to a representative RGBA from flygym's visuals.yaml."""
+    """Map each body segment to a representative RGBA from flygym's visuals.yaml.
+
+    The game fly has the wangchen2023 body (see `make_locomotion_fly`).
+    """
     with open(assets_dir / "model/neuromechfly/visuals.yaml") as fh:
         vis = yaml.safe_load(fh)
     colors: dict[str, list[float]] = {}
@@ -392,7 +396,7 @@ def segment_colors() -> dict[str, list[float]]:
             rgb = rgba[:3]
         patterns = params["apply_to"]
         for pattern in [patterns] if isinstance(patterns, str) else patterns:
-            for seg in fnmatch.filter(ALL_SEGMENT_NAMES, pattern):
+            for seg in fnmatch.filter(ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR, pattern):
                 colors[seg] = [round(float(c), 4) for c in (*rgb, alpha)]
     return colors
 
