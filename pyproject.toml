@@ -86,6 +86,11 @@ examples = [
     "pandas>=3.0,<4.0",
     "tqdm>=4.67,<5.0",
 ]
+# Compound eye map from Zhao et al. 2025 (NeuroMechFly(eye_map="zhao2025")). It is a
+# separate package because it is licensed under GPL-3.0.
+zhao2025-eyemap = [
+    "flygym-zhao2025-eyemap>=0.1",
+]
 rl = [
     "gymnasium>=1.0,<2.0",
     "stable_baselines3>=2.7,<3.0",

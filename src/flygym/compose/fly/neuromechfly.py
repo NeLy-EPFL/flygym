@@ -4,6 +4,9 @@ from os import PathLike
 from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
+import yaml
+
 from flygym import assets_dir
 from flygym.anatomy import (
     BodySegment,
@@ -29,6 +32,7 @@ __all__ = [
     "Fly",
     "BodyVersion",
     "DEFAULT_BODY_VERSION",
+    "EyeMap",
 ]
 
 
@@ -41,6 +45,8 @@ NEUROMECHFLY_REV2026_FULLSIZE_MESH_DIR = (
 
 BodyVersion = Literal["wangchen2023", "rev2026"]
 DEFAULT_BODY_VERSION: BodyVersion = "rev2026"
+
+EyeMap = Literal["hexagonal", "zhao2025"]
 
 # Visual-only parts attached to each `{leg}_tarsus5` body if the mesh folder of the
 # body version has a `{leg}_{part}.stl` file
@@ -163,9 +169,22 @@ class NeuroMechFly(BaseFly):
         geom_fitting_option: How to fit collision geometries.
         vision_config_path: Path to YAML file with vision sensor configuration.
             Defaults to the one of `body_version`.
+        eye_map: Compound eye map used to simulate the retina (see
+            `flygym.vision.retina.Retina`):
+
+            - `"hexagonal"` (default): a regular hexagonal lattice of ommatidia
+              covering the image of each eye camera (721 ommatidia per eye with the
+              default vision config of either body version), bundled with flygym.
+            - `"zhao2025"`: 857 ommatidia per eye, placed along the optical axes
+              that Zhao et al. (2025) measured in a real fly's eye. Only available
+              for `body_version="rev2026"`, whose eye mesh and eye cameras it was
+              built for. It is provided by the optional package
+              `flygym-zhao2025-eyemap` (GPL-3.0), installed with
+              `pip install "flygym[zhao2025-eyemap]"`.
 
     Attributes:
         body_version: Version of the body.
+        eye_map: Compound eye map used to simulate the retina.
         eye_map_path: Path to the compound eye map (`.npz` file with
             `ommatidia_id_map` and `pale_mask`) used to simulate the retina.
         LEG_LINKS: Leg segment links from proximal to distal (depends on
@@ -190,6 +209,7 @@ class NeuroMechFly(BaseFly):
         mesh_type: MeshType = MeshType.SIMPLIFIED_MAX2000FACES,
         geom_fitting_option: GeomFittingOption = GeomFittingOption.UNMODIFIED,
         vision_config_path: PathLike | None = None,
+        eye_map: EyeMap = "hexagonal",
     ) -> None:
         if body_version not in self._BODY_VERSIONS:
             raise ValueError(
@@ -198,7 +218,21 @@ class NeuroMechFly(BaseFly):
             )
         self.body_version = body_version
         self._spec = spec = self._BODY_VERSIONS[body_version]
-        self.eye_map_path = spec.eye_map_path
+        vision_config_path = vision_config_path or spec.vision_config_path
+        self.eye_map = eye_map
+        if eye_map == "hexagonal":
+            self.eye_map_path = spec.eye_map_path
+        elif eye_map == "zhao2025":
+            if body_version != "rev2026":
+                raise ValueError(
+                    "eye_map='zhao2025' is built for body_version='rev2026', but "
+                    f"this fly has body_version={body_version!r}."
+                )
+            self.eye_map_path = _get_zhao2025_eye_map_path(vision_config_path)
+        else:
+            raise ValueError(
+                f"Invalid eye_map {eye_map!r}. Must be 'hexagonal' or 'zhao2025'."
+            )
 
         # Set the anatomy before building the body. These are class attributes in
         # other fly models, but depend on the body version here.
@@ -220,7 +254,7 @@ class NeuroMechFly(BaseFly):
             mirror_left2right=mirror_left2right,
             mesh_type=mesh_type,
             geom_fitting_option=geom_fitting_option,
-            vision_config_path=vision_config_path or spec.vision_config_path,
+            vision_config_path=vision_config_path,
         )
         self._add_tarsus5_visual_geoms()
 
@@ -373,6 +407,55 @@ def _get_mesh_file(
     if mirror_left2right and mesh_name[0] == "r":
         return (mesh_dir / f"l{mesh_name[1:]}.stl").resolve(), -1
     return (mesh_dir / f"{mesh_name}.stl").resolve(), 1
+
+
+def _get_zhao2025_eye_map_path(vision_config_path: PathLike) -> Path:
+    """Return the path of the Zhao et al. 2025 eye map from the optional package
+    `flygym-zhao2025-eyemap`, after checking that it was built for the eye camera
+    settings in `vision_config_path`.
+
+    Raises:
+        ImportError: If `flygym-zhao2025-eyemap` is not installed.
+        ValueError: If the eye map was built for other camera settings.
+    """
+    try:
+        import flygym_zhao2025_eyemap
+    except ImportError as e:
+        raise ImportError(
+            "eye_map='zhao2025' requires the optional package "
+            "flygym-zhao2025-eyemap (licensed under GPL-3.0). Install it with "
+            '`pip install "flygym[zhao2025-eyemap]"`.'
+        ) from e
+
+    with open(vision_config_path) as f:
+        vision_config = yaml.safe_load(f)
+    expected = {
+        key: vision_config[key]
+        for key in (
+            "fovy_per_eye",
+            "raw_img_height_px",
+            "raw_img_width_px",
+            "fisheye_zoom",
+            "fisheye_distortion_coefficient",
+        )
+    }
+    sensors = vision_config["sensors"]
+    for eye in ("l_eye", "r_eye"):
+        expected[f"{eye}/camera_orientation"] = sensors[f"{eye}_cam"]["orientation"]
+
+    eye_map_path = flygym_zhao2025_eyemap.EYE_MAP_PATH
+    with np.load(eye_map_path) as eye_map:
+        mismatches = [
+            f"{key}: {eye_map[key].tolist()} (eye map) vs. {value} (vision config)"
+            for key, value in expected.items()
+            if not np.allclose(eye_map[key], value)
+        ]
+    if mismatches:
+        raise ValueError(
+            "The Zhao et al. 2025 eye map was built for other eye camera settings "
+            f"than those in {vision_config_path}:\n  " + "\n  ".join(mismatches)
+        )
+    return eye_map_path
 
 
 class Fly(NeuroMechFly):
