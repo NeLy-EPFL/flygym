@@ -26,8 +26,8 @@ from flygym.anatomy import (
     Skeleton,
     ActuatedDOFPreset,
     BaseJointPreset,
+    FusedTrochanterFemurJointPreset,
     JointPreset,
-    SeparateTrochanterFemurJointPreset,
     JointDOF,
     AxisOrder,
 )
@@ -188,9 +188,9 @@ if __name__ == "__main__":
 
     spec = BODY_VERSIONS[args.body_version]
     if spec.separate_trochanterfemur:
-        joint_preset = SeparateTrochanterFemurJointPreset.ALL_BIOLOGICAL
-    else:
         joint_preset = JointPreset.ALL_BIOLOGICAL
+    else:
+        joint_preset = FusedTrochanterFemurJointPreset.ALL_BIOLOGICAL
     if args.pose_dir is None:
         args.pose_dir = spec.model_dir / "pose"
     fly_class = NeuroMechFly
