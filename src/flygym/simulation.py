@@ -64,6 +64,7 @@ class Simulation:
 
         self.eye_renderer = None
         self.retina = None
+        self._retina_files = None
 
         # For performance profiling
         self._curr_step = 0
@@ -483,7 +484,8 @@ class Simulation:
         """Render the fly's eye cameras and return fisheye-corrected frames.
 
         Certain body parts are invisible to the eye cameras to avoid self-occlusion, as
-        configured in `flygym/assets/model/neuromechfly/vision.yaml`. These geoms are
+        configured in the vision config of the fly (e.g. `vision.yaml` in the asset
+        folder of the NeuroMechFly body version). These geoms are
         assigned to geom group 2, which _is_ rendered by the MuJoCo renderer by default,
         but the eye renderer within FlyGym is configured to ignore this geom group.
 
@@ -512,10 +514,7 @@ class Simulation:
             )
 
         # Lazy-construct Retina and eye renderer only if user queries visual input
-        if self.retina is None:
-            from flygym.vision.retina import Retina
-
-            self.retina = Retina()
+        self._init_retina(fly_name)
 
         if self.eye_renderer is None:
             self.eye_renderer = mj.Renderer(
@@ -539,6 +538,31 @@ class Simulation:
             frames.append(self.eye_renderer.render())
         return frames
 
+    def _init_retina(self, fly_name: str) -> None:
+        """Build the retina from the vision config and eye map of the fly, unless it
+        exists already. All flies share one retina, so they must use the same files.
+        Flies without these files (e.g. `MusculoskeletalFly`) use the defaults of
+        `Retina`."""
+        from flygym.vision.retina import Retina
+
+        fly = self.world.fly_lookup[fly_name]
+        retina_files = (
+            getattr(fly, "vision_config_path", None),
+            getattr(fly, "eye_map_path", None),
+        )
+        if self.retina is None:
+            self.retina = Retina(
+                vision_config_path=retina_files[0], eye_map_path=retina_files[1]
+            )
+            self._retina_files = retina_files
+        elif retina_files != self._retina_files:
+            raise ValueError(
+                f"Fly '{fly_name}' uses a different vision config or eye map "
+                f"({retina_files}) than the retina of this simulation "
+                f"({self._retina_files}). Flies with different retinas in the same "
+                "simulation are not supported."
+            )
+
     def get_ommatidia_readouts(
         self, fly_name: str
     ) -> Float[np.ndarray, "n_cameras n_ommatidia 2"]:
@@ -559,7 +583,8 @@ class Simulation:
         # Fisheye correction and ommatidia pooling are fused into a single pass
         uncorrected_frames = self._render_eye_frames(fly_name)
         ommatidia_readouts = [
-            self.retina.fisheye_image_to_hex_pxls(frame) for frame in uncorrected_frames
+            self.retina.fisheye_image_to_hex_pxls(frame, eye=eye)
+            for eye, frame in zip(("left", "right"), uncorrected_frames)
         ]
         return np.array(ommatidia_readouts, dtype=np.float32)
 
