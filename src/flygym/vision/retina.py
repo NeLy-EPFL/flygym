@@ -84,13 +84,14 @@ class Retina:
         Path to the vision configuration file (e.g. ``vision.yaml`` of a
         NeuroMechFly body version), which provides the defaults of
         ``distortion_coefficient``, ``zoom``, ``nrows`` and ``ncols``. By
-        default, the one of the default NeuroMechFly body version.
+        default, the one of the ``"wangchen2023"`` NeuroMechFly body version,
+        whose camera settings FlyBody and the musculoskeletal fly also use.
     eye_map_path : PathLike, optional
         Path to the ``.npz`` eye map file with ``ommatidia_id_map`` and
         ``pale_mask`` arrays (and optionally ``ommatidia_id_map_right``),
         which provides the defaults of the ommatidia maps and
-        ``pale_type_mask``. By default, the one of the default NeuroMechFly
-        body version.
+        ``pale_type_mask``. By default, the one of the ``"wangchen2023"``
+        NeuroMechFly body version (see ``vision_config_path``).
     """
 
     def __init__(
@@ -108,12 +109,11 @@ class Retina:
     ) -> None:
         if vision_config_path is None or eye_map_path is None:
             # Imported here to keep this module independent of the fly models
-            from flygym.compose.fly.neuromechfly import (
-                BODY_VERSIONS,
-                DEFAULT_BODY_VERSION,
-            )
+            from flygym.compose.fly.neuromechfly import BODY_VERSIONS
 
-            default_spec = BODY_VERSIONS[DEFAULT_BODY_VERSION]
+            # These match the eye cameras of FlyBody and the musculoskeletal fly.
+            # NeuroMechFly passes the files of its own body version.
+            default_spec = BODY_VERSIONS["wangchen2023"]
             vision_config_path = vision_config_path or default_spec.vision_config_path
             eye_map_path = eye_map_path or default_spec.eye_map_path
 

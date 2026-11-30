@@ -42,6 +42,13 @@ def vision_config():
 
 
 @pytest.fixture(scope="module")
+def retina_default_vision_config():
+    """Vision config that `Retina()` falls back to without explicit paths."""
+    with open(BODY_VERSIONS["wangchen2023"].vision_config_path) as f:
+        return yaml.safe_load(f)
+
+
+@pytest.fixture(scope="module")
 def flybody_vision_config():
     with open(assets_dir / "model/flybody/vision.yaml") as f:
         return yaml.safe_load(f)
@@ -57,21 +64,27 @@ class TestRetinaConstruction:
         r = Retina()
         assert r is not None
 
-    def test_default_dimensions_match_config(self, vision_config):
+    def test_default_dimensions_match_config(self, retina_default_vision_config):
         r = Retina()
-        assert r.nrows == vision_config["raw_img_height_px"]
-        assert r.ncols == vision_config["raw_img_width_px"]
+        assert r.nrows == retina_default_vision_config["raw_img_height_px"]
+        assert r.ncols == retina_default_vision_config["raw_img_width_px"]
 
-    def test_default_num_ommatidia_matches_config(self, vision_config):
-        r = Retina()
-        assert r.num_ommatidia_per_eye == vision_config["num_ommatidia_per_eye"]
-
-    def test_default_distortion_and_zoom_match_config(self, vision_config):
+    def test_default_num_ommatidia_matches_config(self, retina_default_vision_config):
         r = Retina()
         assert (
-            r.distortion_coefficient == vision_config["fisheye_distortion_coefficient"]
+            r.num_ommatidia_per_eye
+            == retina_default_vision_config["num_ommatidia_per_eye"]
         )
-        assert r.zoom == vision_config["fisheye_zoom"]
+
+    def test_default_distortion_and_zoom_match_config(
+        self, retina_default_vision_config
+    ):
+        r = Retina()
+        assert (
+            r.distortion_coefficient
+            == retina_default_vision_config["fisheye_distortion_coefficient"]
+        )
+        assert r.zoom == retina_default_vision_config["fisheye_zoom"]
 
     def test_ommatidia_id_map_shape_and_dtype(self):
         r = Retina()
