@@ -5,6 +5,7 @@ FlyBody-specific anatomy is defined in
 ``flygym.flybody.anatomy_flybody``.
 """
 
+import warnings
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TypeAlias, Iterator, Iterable
@@ -21,11 +22,11 @@ __all__ = [
     "AxesSetLike",
     "AxisOrder",
     "JointPreset",
-    "SeparateTrochanterFemurJointPreset",
+    "FusedTrochanterFemurJointPreset",
     "BaseActuatedDOFPreset",
     "ActuatedDOFPreset",
     "ContactBodiesPreset",
-    "SeparateTrochanterFemurContactBodiesPreset",
+    "FusedTrochanterFemurContactBodiesPreset",
     "BaseContactBodiesPreset",
     "BodySegment",
     "JointDOF",
@@ -43,9 +44,9 @@ __all__ = [
     "PASSIVE_TARSAL_LINKS",
     "ALL_CONNECTED_SEGMENT_PAIRS",
     "ALL_SEGMENT_NAMES",
-    "LEG_LINKS_SEPARATE_TROCHANTERFEMUR",
-    "ALL_CONNECTED_SEGMENT_PAIRS_SEPARATE_TROCHANTERFEMUR",
-    "ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR",
+    "LEG_LINKS_FUSED_TROCHANTERFEMUR",
+    "ALL_CONNECTED_SEGMENT_PAIRS_FUSED_TROCHANTERFEMUR",
+    "ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR",
     "separate_trochanterfemur_in_dof_name",
 ]
 
@@ -216,7 +217,17 @@ SIDES: list[str] = ["l", "r"]
 LEGS: list[str] = [f"{side}{pos}" for side in SIDES for pos in "fmh"]
 BODY_POSITIONS: list[str] = ["c", *SIDES, *LEGS]
 
+# The default anatomy has separate trochanter and femur segments, as in the
+# `"rev2026"` NeuroMechFly body. The `*_FUSED_TROCHANTERFEMUR` variants below have a
+# single fused trochanterfemur segment per leg, as in the `"wangchen2023"` body.
 LEG_LINKS: list[str] = [
+    "coxa",
+    "trochanter",
+    "femur",
+    "tibia",
+    *(f"tarsus{seg}" for seg in "12345"),
+]
+LEG_LINKS_FUSED_TROCHANTERFEMUR: list[str] = [
     "coxa",
     "trochanterfemur",
     "tibia",
@@ -227,60 +238,47 @@ PROBOSCIS_LINKS: list[str] = ["rostrum", "haustellum"]
 ABDOMEN_LINKS: list[str] = ["abdomen12", *(f"abdomen{seg}" for seg in "3456")]
 PASSIVE_TARSAL_LINKS: list[str] = [f"tarsus{seg}" for seg in "2345"]
 
-ALL_CONNECTED_SEGMENT_PAIRS: list[tuple[str, str]] = [
-    ("c_thorax", "c_head"),
-    *(_chain2joints("c_head", *(f"c_{lk}" for lk in PROBOSCIS_LINKS))),
-    *(_chain2joints("c_thorax", *(f"c_{lk}" for lk in ABDOMEN_LINKS))),
-    *(("c_head", f"{s}_eye") for s in SIDES),
-    *(
-        edge
-        for s in SIDES
-        for edge in _chain2joints("c_head", *(f"{s}_{lk}" for lk in ANTENNA_LINKS))
-    ),
-    *(("c_thorax", f"{s}_wing") for s in SIDES),
-    *(("c_thorax", f"{s}_haltere") for s in SIDES),
-    *(
-        edge
-        for leg in LEGS
-        for edge in _chain2joints("c_thorax", *(f"{leg}_{lk}" for lk in LEG_LINKS))
-    ),
-]
+
+def _get_connected_segment_pairs(leg_links: list[str]) -> list[tuple[str, str]]:
+    """Return all parent-child segment pairs of the body, given the leg links."""
+    return [
+        ("c_thorax", "c_head"),
+        *(_chain2joints("c_head", *(f"c_{lk}" for lk in PROBOSCIS_LINKS))),
+        *(_chain2joints("c_thorax", *(f"c_{lk}" for lk in ABDOMEN_LINKS))),
+        *(("c_head", f"{s}_eye") for s in SIDES),
+        *(
+            edge
+            for s in SIDES
+            for edge in _chain2joints("c_head", *(f"{s}_{lk}" for lk in ANTENNA_LINKS))
+        ),
+        *(("c_thorax", f"{s}_wing") for s in SIDES),
+        *(("c_thorax", f"{s}_haltere") for s in SIDES),
+        *(
+            edge
+            for leg in LEGS
+            for edge in _chain2joints("c_thorax", *(f"{leg}_{lk}" for lk in leg_links))
+        ),
+    ]
+
+
+ALL_CONNECTED_SEGMENT_PAIRS: list[tuple[str, str]] = _get_connected_segment_pairs(
+    LEG_LINKS
+)
+ALL_CONNECTED_SEGMENT_PAIRS_FUSED_TROCHANTERFEMUR: list[tuple[str, str]] = (
+    _get_connected_segment_pairs(LEG_LINKS_FUSED_TROCHANTERFEMUR)
+)
 ALL_SEGMENT_NAMES: list[str] = orderedset(
     [seg for joint in ALL_CONNECTED_SEGMENT_PAIRS for seg in joint]
 )
-
-# Variant of the default anatomy where the trochanter and the femur are separate
-# segments (used by `NeuroMechFlyWithSeparateTrochanterFemur`).
-LEG_LINKS_SEPARATE_TROCHANTERFEMUR: list[str] = [
-    "coxa",
-    "trochanter",
-    "femur",
-    "tibia",
-    *(f"tarsus{seg}" for seg in "12345"),
-]
-ALL_CONNECTED_SEGMENT_PAIRS_SEPARATE_TROCHANTERFEMUR: list[tuple[str, str]] = [
-    *(
-        pair
-        for pair in ALL_CONNECTED_SEGMENT_PAIRS
-        if pair[1].split("_")[0] not in LEGS
-    ),
-    *(
-        edge
-        for leg in LEGS
-        for edge in _chain2joints(
-            "c_thorax", *(f"{leg}_{lk}" for lk in LEG_LINKS_SEPARATE_TROCHANTERFEMUR)
-        )
-    ),
-]
-ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR: list[str] = orderedset(
+ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR: list[str] = orderedset(
     [
         seg
-        for joint in ALL_CONNECTED_SEGMENT_PAIRS_SEPARATE_TROCHANTERFEMUR
+        for joint in ALL_CONNECTED_SEGMENT_PAIRS_FUSED_TROCHANTERFEMUR
         for seg in joint
     ]
 )
 _VALID_SEGMENT_NAMES = set(ALL_SEGMENT_NAMES) | set(
-    ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR
+    ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR
 )
 
 
@@ -307,7 +305,7 @@ class BodySegment:
     """Represents a body segment in the fly anatomy.
 
     See `flygym.anatomy.ALL_SEGMENT_NAMES` and
-    `flygym.anatomy.ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR` for all possible names.
+    `flygym.anatomy.ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR` for all possible names.
 
     Attributes:
         name:
@@ -510,7 +508,13 @@ class BaseJointPreset(Enum):
 
 
 class JointPreset(BaseJointPreset):
-    """Presets for which rotational DoFs are present at which anatomical joints."""
+    """Presets for which rotational DoFs are present at which anatomical joints.
+
+    For the default anatomy with separate trochanter and femur segments (e.g. the
+    `"rev2026"` NeuroMechFly body). Biological presets add no DoF between the
+    trochanter and the femur. For the anatomy with a fused trochanterfemur segment,
+    use `FusedTrochanterFemurJointPreset`.
+    """
 
     ALL_POSSIBLE = "all_possible"
     ALL_BIOLOGICAL = "all_biological"
@@ -526,12 +530,9 @@ class JointPreset(BaseJointPreset):
         return PASSIVE_TARSAL_LINKS
 
 
-class SeparateTrochanterFemurJointPreset(BaseJointPreset):
-    """Same as `JointPreset`, but for the anatomy with separate trochanter and femur
-    segments (see `NeuroMechFlyWithSeparateTrochanterFemur`).
-
-    Biological presets add no DoF between the trochanter and the femur.
-    """
+class FusedTrochanterFemurJointPreset(BaseJointPreset):
+    """Same as `JointPreset`, but for the anatomy with a fused trochanterfemur
+    segment per leg (e.g. the `"wangchen2023"` NeuroMechFly body)."""
 
     ALL_POSSIBLE = "all_possible"
     ALL_BIOLOGICAL = "all_biological"
@@ -540,7 +541,7 @@ class SeparateTrochanterFemurJointPreset(BaseJointPreset):
 
     @classmethod
     def _get_connected_segment_pairs(cls):
-        return ALL_CONNECTED_SEGMENT_PAIRS_SEPARATE_TROCHANTERFEMUR
+        return ALL_CONNECTED_SEGMENT_PAIRS_FUSED_TROCHANTERFEMUR
 
     @classmethod
     def _get_passive_tarsal_links(cls):
@@ -632,7 +633,12 @@ class BaseContactBodiesPreset(Enum):
 
 
 class ContactBodiesPreset(BaseContactBodiesPreset):
-    """Presets for which body segments should be able to collide with the ground."""
+    """Presets for which body segments should be able to collide with the ground.
+
+    For the default anatomy with separate trochanter and femur segments (e.g. the
+    `"rev2026"` NeuroMechFly body). For the anatomy with a fused trochanterfemur
+    segment, use `FusedTrochanterFemurContactBodiesPreset`.
+    """
 
     ALL = "all"
     LEGS_THORAX_ABDOMEN_HEAD = "legs_thorax_abdomen_head"
@@ -644,9 +650,9 @@ class ContactBodiesPreset(BaseContactBodiesPreset):
         return [BodySegment(segname) for segname in ALL_SEGMENT_NAMES]
 
 
-class SeparateTrochanterFemurContactBodiesPreset(BaseContactBodiesPreset):
-    """Same as `ContactBodiesPreset`, but for the anatomy with separate trochanter and
-    femur segments (see `NeuroMechFlyWithSeparateTrochanterFemur`)."""
+class FusedTrochanterFemurContactBodiesPreset(BaseContactBodiesPreset):
+    """Same as `ContactBodiesPreset`, but for the anatomy with a fused
+    trochanterfemur segment per leg (e.g. the `"wangchen2023"` NeuroMechFly body)."""
 
     ALL = "all"
     LEGS_THORAX_ABDOMEN_HEAD = "legs_thorax_abdomen_head"
@@ -656,8 +662,7 @@ class SeparateTrochanterFemurContactBodiesPreset(BaseContactBodiesPreset):
     @classmethod
     def _get_all_segments(cls) -> list[BodySegment]:
         return [
-            BodySegment(segname)
-            for segname in ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR
+            BodySegment(segname) for segname in ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR
         ]
 
 
@@ -668,7 +673,7 @@ class Skeleton:
         axis_order: Order in which DoFs are chained at multi-DoF joints.
         joint_preset: Preset defining the anatomical joints. A string is interpreted
             as a `JointPreset`. For other anatomies, pass a member of the matching
-            preset enum (e.g. `SeparateTrochanterFemurJointPreset.LEGS_ONLY`).
+            preset enum (e.g. `FusedTrochanterFemurJointPreset.LEGS_ONLY`).
         anatomical_joints: Explicit list of anatomical joints, as an alternative to
             `joint_preset`.
     """
@@ -728,3 +733,30 @@ class Skeleton:
         else:
             preset = ActuatedDOFPreset(preset)
         return preset.filter(list(self.iter_jointdofs()))
+
+
+# Deprecated names, kept for backward compatibility. Up to FlyGym 2.1.1, the default
+# anatomy had a fused trochanterfemur segment, and these names referred to the
+# anatomy with separate trochanter and femur segments, which is now the default.
+_DEPRECATED_ALIASES = {
+    "SeparateTrochanterFemurJointPreset": "JointPreset",
+    "SeparateTrochanterFemurContactBodiesPreset": "ContactBodiesPreset",
+    "LEG_LINKS_SEPARATE_TROCHANTERFEMUR": "LEG_LINKS",
+    "ALL_CONNECTED_SEGMENT_PAIRS_SEPARATE_TROCHANTERFEMUR": (
+        "ALL_CONNECTED_SEGMENT_PAIRS"
+    ),
+    "ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR": "ALL_SEGMENT_NAMES",
+}
+
+
+def __getattr__(name: str):
+    if name in _DEPRECATED_ALIASES:
+        new_name = _DEPRECATED_ALIASES[name]
+        warnings.warn(
+            f"`flygym.anatomy.{name}` is deprecated and will be removed in a future "
+            f"release; use `flygym.anatomy.{new_name}` instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return globals()[new_name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

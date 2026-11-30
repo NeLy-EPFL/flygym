@@ -3,7 +3,12 @@
 import pytest
 import numpy as np
 
-from flygym.anatomy import AxisOrder, JointPreset, ActuatedDOFPreset, Skeleton
+from flygym.anatomy import (
+    AxisOrder,
+    FusedTrochanterFemurJointPreset,
+    ActuatedDOFPreset,
+    Skeleton,
+)
 from flygym.compose.fly import NeuroMechFly, ActuatorType
 from flygym.compose.pose import KinematicPosePreset
 from flygym_demo.spotlight_data.preprocessing import MotionSnippet
@@ -21,7 +26,7 @@ def fly_for_snippet():
     )
     skeleton = Skeleton(
         axis_order=AxisOrder.YAW_PITCH_ROLL,
-        joint_preset=JointPreset.LEGS_ONLY,
+        joint_preset=FusedTrochanterFemurJointPreset.LEGS_ONLY,
     )
     # The snippet data uses the DoF names of the fused trochanterfemur
     fly = NeuroMechFly(name="snippet_fly", body_version="wangchen2023")

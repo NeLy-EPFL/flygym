@@ -10,7 +10,7 @@ import mujoco as mj
 pytestmark = pytest.mark.warp
 pytest.importorskip("warp")
 
-from flygym.anatomy import Skeleton, SeparateTrochanterFemurJointPreset, AxisOrder
+from flygym.anatomy import Skeleton, JointPreset, AxisOrder
 from flygym.compose import NeuroMechFly, FlatGroundWorld, KinematicPosePreset
 from flygym.utils.math import Rotation3D
 from flygym.warp import WarpCPURenderer
@@ -248,7 +248,7 @@ class TestModifyWorldForBatchRendering:
         fly = NeuroMechFly(name=fly_name)
         skeleton = Skeleton(
             axis_order=AxisOrder.YAW_PITCH_ROLL,
-            joint_preset=SeparateTrochanterFemurJointPreset.LEGS_ONLY,
+            joint_preset=JointPreset.LEGS_ONLY,
         )
         pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(
             AxisOrder.YAW_PITCH_ROLL
@@ -272,7 +272,7 @@ class TestModifyWorldForBatchRendering:
         fly = NeuroMechFly(name="tex_fly")
         skeleton = Skeleton(
             axis_order=AxisOrder.YAW_PITCH_ROLL,
-            joint_preset=SeparateTrochanterFemurJointPreset.LEGS_ONLY,
+            joint_preset=JointPreset.LEGS_ONLY,
         )
         pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(
             AxisOrder.YAW_PITCH_ROLL
@@ -300,7 +300,7 @@ class TestModifyWorldForBatchRendering:
         fly = NeuroMechFly(name="mod_fly")
         skeleton = Skeleton(
             axis_order=AxisOrder.YAW_PITCH_ROLL,
-            joint_preset=SeparateTrochanterFemurJointPreset.LEGS_ONLY,
+            joint_preset=JointPreset.LEGS_ONLY,
         )
         pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(
             AxisOrder.YAW_PITCH_ROLL

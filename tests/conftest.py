@@ -20,7 +20,7 @@ import pytest
 
 from flygym.anatomy import (
     AxisOrder,
-    SeparateTrochanterFemurJointPreset,
+    JointPreset,
     ActuatedDOFPreset,
     Skeleton,
 )
@@ -68,7 +68,7 @@ def skeleton_ypr():
     NeuroMechFly body version (separate trochanter and femur)."""
     return Skeleton(
         axis_order=AxisOrder.YAW_PITCH_ROLL,
-        joint_preset=SeparateTrochanterFemurJointPreset.LEGS_ONLY,
+        joint_preset=JointPreset.LEGS_ONLY,
     )
 
 

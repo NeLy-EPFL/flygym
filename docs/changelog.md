@@ -3,6 +3,7 @@
 ## Version 2.1.2
 
 ### Changes
+- **Breaking:** the anatomy presets and constants in `flygym.anatomy` without a qualifier now describe the default body (`NeuroMechFly(body_version="rev2026")`), which has separate trochanter and femur segments. `JointPreset`, `ContactBodiesPreset`, `LEG_LINKS`, `ALL_CONNECTED_SEGMENT_PAIRS` and `ALL_SEGMENT_NAMES`, as well as preset strings such as `Skeleton(joint_preset="legs_only")`, previously referred to the fused trochanterfemur anatomy. For the fused anatomy (`body_version="wangchen2023"`), use `FusedTrochanterFemurJointPreset`, `FusedTrochanterFemurContactBodiesPreset`, `LEG_LINKS_FUSED_TROCHANTERFEMUR`, `ALL_CONNECTED_SEGMENT_PAIRS_FUSED_TROCHANTERFEMUR` and `ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR`. Contact preset strings passed to `world.add_fly()` are still resolved against the fly's own preset class. The `SeparateTrochanterFemur*` and `*_SEPARATE_TROCHANTERFEMUR` names added in 2.1.1 are deprecated aliases of the unqualified names and emit a `DeprecationWarning`.
 - `Simulation.reset()` and `GPUSimulation.reset()` now recompute derived quantities (body and camera poses, site positions, ...) from the reset state, like `forward()`. Previously, these were stale until the first step, so for example vision queried right after a reset rendered from wrong camera poses.
 - Allowed Pillow 13 (`pillow>=11,<14`).
 

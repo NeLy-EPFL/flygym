@@ -161,9 +161,9 @@ def convert_pose_axis_order(
     Args:
         pose: Input pose to convert.
         target_axis_order: Axis order for the output pose.
-        joint_preset: Joint preset to use for both models. Must match `fly_class`
-            (e.g. `SeparateTrochanterFemurJointPreset` for
-            `NeuroMechFlyWithSeparateTrochanterFemur`).
+        joint_preset: Joint preset to use for both models. Must match the anatomy
+            of the flies (e.g. `FusedTrochanterFemurJointPreset` for
+            `NeuroMechFly` with `body_version="wangchen2023"`).
         ref_fly_kwargs: Extra kwargs passed to the reference fly.
         fitted_fly_kwargs: Extra kwargs passed to the target fly.
         fly_class: Fly model class used for both models.

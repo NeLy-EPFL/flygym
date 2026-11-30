@@ -11,7 +11,7 @@ import pytest
 
 from flygym.anatomy import (
     Skeleton,
-    SeparateTrochanterFemurJointPreset,
+    JointPreset,
     ActuatedDOFPreset,
     AxisOrder,
     AnatomicalJoint,
@@ -41,7 +41,7 @@ def build_gpu_sim(
     fly = NeuroMechFly(name=fly_name)
     skeleton = Skeleton(
         axis_order=AxisOrder.YAW_PITCH_ROLL,
-        joint_preset=SeparateTrochanterFemurJointPreset.LEGS_ONLY,
+        joint_preset=JointPreset.LEGS_ONLY,
     )
     pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(AxisOrder.YAW_PITCH_ROLL)
     fly.add_joints(skeleton, neutral_pose=pose)

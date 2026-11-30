@@ -13,7 +13,8 @@ class FlatGroundWorld(_GroundContactMixin, BaseWorld):
 
     - ``bodysegs_with_ground_contact``: Body segments that collide with the ground.
       Accepts a contact-bodies preset of the fly's model (e.g. `ContactBodiesPreset`
-      for `NeuroMechFly`), a preset string, or a collection of `BodySegment` objects.
+      for the default `NeuroMechFly`), a preset string (resolved against the fly's
+      model), or a collection of `BodySegment` objects.
       Default: ``"legs_thorax_abdomen_head"``.
     - ``ground_contact_params``: `ContactParams` for friction and contact physics.
       Default: ``ContactParams()``.

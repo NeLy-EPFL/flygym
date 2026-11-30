@@ -12,13 +12,13 @@ from flygym.anatomy import (
     BodySegment,
     LEGS,
     LEG_LINKS,
+    LEG_LINKS_FUSED_TROCHANTERFEMUR,
     ALL_SEGMENT_NAMES,
-    ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR,
-    LEG_LINKS_SEPARATE_TROCHANTERFEMUR,
+    ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR,
     ContactBodiesPreset,
+    FusedTrochanterFemurContactBodiesPreset,
     JointPreset,
-    SeparateTrochanterFemurJointPreset,
-    SeparateTrochanterFemurContactBodiesPreset,
+    FusedTrochanterFemurJointPreset,
     separate_trochanterfemur_in_dof_name,
 )
 from flygym.compose.fly.base_fly import BaseFly, MeshType, GeomFittingOption
@@ -133,14 +133,14 @@ class NeuroMechFly(BaseFly):
 
     - `"rev2026"` (default): the revised body. The trochanter and the femur are
       separate body segments (e.g. `lf_trochanter` and `lf_femur`) with no joint
-      between them by default, so use `SeparateTrochanterFemurJointPreset` and
-      `SeparateTrochanterFemurContactBodiesPreset` instead of `JointPreset` and
-      `ContactBodiesPreset`. Each leg has visual-only claws and pulvilli on its
-      `tarsus5` segment (see `bodyseg_to_mjcfvisualgeom`). Neutral poses:
-      `KinematicPosePreset.NEUTRAL_FREE` and `KinematicPosePreset.NEUTRAL_TETHERED`.
+      between them by default. Use `JointPreset` and `ContactBodiesPreset` with it.
+      Each leg has visual-only claws and pulvilli on its `tarsus5` segment (see
+      `bodyseg_to_mjcfvisualgeom`). Neutral poses: `KinematicPosePreset.NEUTRAL_FREE`
+      and `KinematicPosePreset.NEUTRAL_TETHERED`.
     - `"wangchen2023"`: the body of NeuroMechFly v2 (Wang-Chen et al., 2024), with
-      a fused `trochanterfemur` segment per leg. Neutral pose:
-      `KinematicPosePreset.NEUTRAL`.
+      a fused `trochanterfemur` segment per leg. Use
+      `FusedTrochanterFemurJointPreset` and `FusedTrochanterFemurContactBodiesPreset`
+      with it. Neutral pose: `KinematicPosePreset.NEUTRAL`.
 
     Poses defined for the fused anatomy, such as `KinematicPosePreset.NEUTRAL`, can
     be used on `"rev2026"`: their DoF names are renamed automatically (see
@@ -237,13 +237,11 @@ class NeuroMechFly(BaseFly):
         # Set the anatomy before building the body. These are class attributes in
         # other fly models, but depend on the body version here.
         if spec.separate_trochanterfemur:
-            self.LEG_LINKS = LEG_LINKS_SEPARATE_TROCHANTERFEMUR
-            self.CONTACT_BODIES_PRESET_CLASS = (
-                SeparateTrochanterFemurContactBodiesPreset
-            )
-        else:
             self.LEG_LINKS = LEG_LINKS
             self.CONTACT_BODIES_PRESET_CLASS = ContactBodiesPreset
+        else:
+            self.LEG_LINKS = LEG_LINKS_FUSED_TROCHANTERFEMUR
+            self.CONTACT_BODIES_PRESET_CLASS = FusedTrochanterFemurContactBodiesPreset
 
         super().__init__(
             name=name,
@@ -292,8 +290,8 @@ class NeuroMechFly(BaseFly):
 
     def _all_possible_joint_preset(self):
         if self._spec.separate_trochanterfemur:
-            return SeparateTrochanterFemurJointPreset.ALL_POSSIBLE
-        return JointPreset.ALL_POSSIBLE
+            return JointPreset.ALL_POSSIBLE
+        return FusedTrochanterFemurJointPreset.ALL_POSSIBLE
 
     def _add_mesh_assets(
         self, mesh_basedir: PathLike, mirror_left2right: bool, mesh_type: MeshType
@@ -306,9 +304,9 @@ class NeuroMechFly(BaseFly):
             mesh_dir = Path(mesh_basedir) / mesh_type.value
 
         if self._spec.separate_trochanterfemur:
-            segment_names = ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR
-        else:
             segment_names = ALL_SEGMENT_NAMES
+        else:
+            segment_names = ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR
         for segment_name in segment_names:
             mesh_path, y_sign = _get_mesh_file(
                 mesh_dir, segment_name, mirror_left2right
@@ -366,9 +364,8 @@ class NeuroMechFlyWithSeparateTrochanterFemur(NeuroMechFly):
     In the `"wangchen2023"` body, the trochanter and the femur form a single
     `trochanterfemur` segment. Here, they are separate segments (e.g. `lf_trochanter`
     and `lf_femur`), as in the `"rev2026"` body, so that each has its own body and
-    geom (e.g. for segmentation maps). Use `SeparateTrochanterFemurJointPreset` and
-    `SeparateTrochanterFemurContactBodiesPreset` instead of `JointPreset` and
-    `ContactBodiesPreset` with this model.
+    geom (e.g. for segmentation maps). Use `JointPreset` and `ContactBodiesPreset`
+    with this model, not their `FusedTrochanterFemur*` variants.
 
     The two are often considered to be fused in real flies (at least in Lobato-Rios et
     al., 2022), so biological joint presets add no DoF between them and the kinematics

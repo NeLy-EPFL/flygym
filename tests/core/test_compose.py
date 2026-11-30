@@ -9,11 +9,11 @@ import mujoco as mj
 
 from flygym.anatomy import (
     ALL_SEGMENT_NAMES,
-    ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR,
+    ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR,
     ActuatedDOFPreset,
     AxisOrder,
+    FusedTrochanterFemurJointPreset,
     JointPreset,
-    SeparateTrochanterFemurJointPreset,
     Skeleton,
     LEGS,
     AnatomicalJoint,
@@ -101,10 +101,6 @@ class TestFlyConstruction:
         )
 
     def test_all_segment_names_present(self):
-        from flygym.anatomy import (
-            ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR as ALL_SEGMENT_NAMES,
-        )
-
         fly = NeuroMechFly()
         body_names = {seg.name for seg in fly.bodyseg_to_mjcfbody}
         assert set(ALL_SEGMENT_NAMES) == body_names
@@ -251,10 +247,6 @@ class TestFlyCompile:
         assert mj_model.nv == expected_dofs
 
     def test_get_bodysegs_order_length(self, fly_with_joints):
-        from flygym.anatomy import (
-            ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR as ALL_SEGMENT_NAMES,
-        )
-
         order = list(fly_with_joints.get_bodysegs_order())
         assert len(order) == len(ALL_SEGMENT_NAMES)
 
@@ -913,8 +905,8 @@ class TestBodyVersions:
     @pytest.mark.parametrize(
         "body_version, segment_names",
         [
-            ("rev2026", ALL_SEGMENT_NAMES_SEPARATE_TROCHANTERFEMUR),
-            ("wangchen2023", ALL_SEGMENT_NAMES),
+            ("rev2026", ALL_SEGMENT_NAMES),
+            ("wangchen2023", ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR),
         ],
     )
     def test_body_segments(self, body_version, segment_names):
@@ -981,7 +973,7 @@ class TestBodyVersions:
         fly = NeuroMechFly(body_version="rev2026")
         skeleton = Skeleton(
             axis_order=AxisOrder.YAW_PITCH_ROLL,
-            joint_preset=SeparateTrochanterFemurJointPreset.ALL_BIOLOGICAL,
+            joint_preset=JointPreset.ALL_BIOLOGICAL,
         )
         fly.add_joints(skeleton, neutral_pose=preset)
         lookup = fly.get_pose_lookup(preset)
@@ -992,7 +984,8 @@ class TestBodyVersions:
     def test_rev2026_pose_preset_on_wangchen2023_raises(self):
         fly = NeuroMechFly(body_version="wangchen2023")
         skeleton = Skeleton(
-            axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=JointPreset.LEGS_ONLY
+            axis_order=AxisOrder.YAW_PITCH_ROLL,
+            joint_preset=FusedTrochanterFemurJointPreset.LEGS_ONLY,
         )
         with pytest.raises(ValueError, match="rev2026"):
             fly.add_joints(skeleton, neutral_pose=KinematicPosePreset.NEUTRAL_FREE)

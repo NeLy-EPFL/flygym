@@ -6,7 +6,7 @@ import imageio.v3 as iio
 import numpy as np
 import pytest
 
-from flygym.anatomy import AxisOrder, SeparateTrochanterFemurJointPreset, Skeleton
+from flygym.anatomy import AxisOrder, JointPreset, Skeleton
 from flygym.compose.fly import NeuroMechFly
 from flygym.compose.pose import KinematicPosePreset
 from flygym.compose.world import TetheredWorld
@@ -29,7 +29,7 @@ def sim_and_cam():
     pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(AxisOrder.YAW_PITCH_ROLL)
     skeleton = Skeleton(
         axis_order=AxisOrder.YAW_PITCH_ROLL,
-        joint_preset=SeparateTrochanterFemurJointPreset.LEGS_ONLY,
+        joint_preset=JointPreset.LEGS_ONLY,
     )
     fly = NeuroMechFly(name="rec_fly")
     fly.add_joints(skeleton, neutral_pose=pose)
