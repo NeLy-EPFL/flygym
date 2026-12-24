@@ -4,6 +4,7 @@ import os
 
 import pytest
 import numpy as np
+import mujoco as mj
 
 from flygym.anatomy import (
     AxisOrder,
@@ -46,12 +47,10 @@ class TestSimulationConstruction:
         assert simulation.time == pytest.approx(0.0)
 
     def test_mj_model_accessible(self, simulation):
-        import mujoco as mj
 
         assert isinstance(simulation.mj_model, mj.MjModel)
 
     def test_mj_data_accessible(self, simulation):
-        import mujoco as mj
 
         assert isinstance(simulation.mj_data, mj.MjData)
 
@@ -207,7 +206,6 @@ class TestFusedBodySegments:
     model. Their poses must still match those of a model compiled without fusion."""
 
     def test_some_segments_are_fused(self, simulation, fly_with_adhesion):
-        import mujoco as mj
 
         fused = [
             body.name
@@ -217,7 +215,6 @@ class TestFusedBodySegments:
         assert "sim_fly/c_head" in fused
 
     def test_poses_match_unfused_model(self, simulation, fly_with_adhesion):
-        import mujoco as mj
 
         simulation.reset()
         for _ in range(10):
@@ -446,7 +443,6 @@ class TestGroundContactInfo:
 
     def test_bodysegment_contact_forces_sum_over_geoms(self):
         """Every geom of a multi-geom segment must count towards its force (#294)."""
-        import mujoco as mj
 
         # Drop the fly tail first so that it lands on its abdomen, whose segments have
         # several geoms each.

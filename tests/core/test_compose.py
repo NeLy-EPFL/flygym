@@ -738,7 +738,6 @@ class TestSaveXmlWithAssets:
         assert list(tmp_path.glob("*.stl")), "expected exported mesh assets"
 
     def test_exported_xml_is_self_contained(self, tmp_path, skeleton_ypr, neutral_pose):
-        import mujoco as mj
 
         fly = NeuroMechFly(name="export_fly2")
         fly.add_joints(skeleton_ypr, neutral_pose=neutral_pose)
