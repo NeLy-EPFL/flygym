@@ -333,7 +333,7 @@ class TestGetFlygymJointName:
 MODEL_XML = """\
 <mujoco model="test">
   <compiler angle="radian" coordinate="local"/>
-  <option timestep="0.0001" gravity="0 0 -9.81"/>
+  <option timestep="0.0001" gravity="0 0 -9.81" density="0.002" viscosity="0.0003"/>
   <size njmax="500" nconmax="100"/>
   <default>
     <geom density="1000"/>
@@ -450,6 +450,14 @@ class TestParseWriters:
         assert data["compiler"]["fusestatic"] == "false"
         assert data["statistic"] == {"extent": "5"}
         assert "headlight" in data["visual"]
+
+    def test_parse_globals_converts_cm_to_mm(self, xml_path, tmp_path):
+        out = tmp_path / "globals.yaml"
+        pf.parse_globals(xml_path, out)
+        option = _load_yaml(out)["option"]
+        assert [float(g) for g in option["gravity"]] == pytest.approx([0, 0, -98.1])
+        assert float(option["density"]) == pytest.approx(2e-6)
+        assert float(option["viscosity"]) == pytest.approx(3e-5)
 
     def test_parse_visuals(self, xml_path, tmp_path):
         out = tmp_path / "visuals.yaml"
