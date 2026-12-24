@@ -16,6 +16,7 @@ from flygym.anatomy import (
     SeparateTrochanterFemurJointPreset,
 )
 from flygym.compose.fly import (
+    FlyBody,
     NeuroMechFly,
     NeuroMechFlyWithSeparateTrochanterFemur,
     ActuatorType,
@@ -442,6 +443,48 @@ class TestGroundContactInfo:
         )
         assert forces.shape == (2, 3)
         assert np.all(np.isfinite(forces))
+
+    def test_bodysegment_contact_forces_sum_over_geoms(self):
+        """Every geom of a multi-geom segment must count towards its force (#294)."""
+        import mujoco as mj
+
+        # Drop the fly tail first so that it lands on its abdomen, whose segments have
+        # several geoms each.
+        fly = FlyBody(name="flybody")
+        world = FlatGroundWorld()
+        tail_down = Rotation3D("quat", (np.cos(np.pi / 6), 0, -np.sin(np.pi / 6), 0))
+        world.add_fly(fly, (0, 0, 2.0), tail_down)
+        sim = Simulation(world)
+
+        segments = [seg for seg, geoms in fly.bodyseg_to_mjcfgeom.items() if geoms[1:]]
+        geom_ids = [
+            [
+                mj.mj_name2id(sim.mj_model, mj.mjtObj.mjOBJ_GEOM, geom.name)
+                for geom in fly.bodyseg_to_mjcfgeom[seg]
+            ]
+            for seg in segments
+        ]
+
+        n_contacts_on_non_last_geom = 0
+        for _ in range(1000):
+            sim.step()
+            expected = np.zeros((len(segments), 3))
+            for contact_id, contact in enumerate(sim.mj_data.contact):
+                for i, ids in enumerate(geom_ids):
+                    if contact.geom2 in ids:
+                        sign, geom_id = 1, contact.geom2
+                    elif contact.geom1 in ids:
+                        sign, geom_id = -1, contact.geom1
+                    else:
+                        continue
+                    wrench = np.zeros(6)
+                    mj.mj_contactForce(sim.mj_model, sim.mj_data, contact_id, wrench)
+                    expected[i] += sign * contact.frame.reshape(3, 3).T @ wrench[:3]
+                    n_contacts_on_non_last_geom += geom_id != ids[-1]
+            forces = sim.get_bodysegment_contact_forces(fly.name, segments)
+            np.testing.assert_allclose(forces, expected, atol=1e-9)
+
+        assert n_contacts_on_non_last_geom > 0, "The test never exercised the case"
 
 
 # ==============================================================================
