@@ -3,6 +3,7 @@
 import pathlib
 import pytest
 import numpy as np
+import mujoco as mj
 
 from flygym.utils.math import Tree, orderedset, Rotation3D
 from flygym.utils.exceptions import FlyGymInternalError
@@ -231,7 +232,6 @@ class TestRotation3DAsKwargs:
 class TestSetMujocoGlobals:
     def test_applies_yaml_settings(self, tmp_path):
         """set_mujoco_globals reads a YAML file and applies the settings."""
-        import mujoco as mj
         from flygym.utils.mjcf import set_mujoco_globals
 
         yaml_content = "option:\n  timestep: 0.0005\n"
@@ -244,7 +244,6 @@ class TestSetMujocoGlobals:
 
     def test_applies_enums_and_flags(self, tmp_path):
         """Enum-valued settings and option flags are translated to MjSpec."""
-        import mujoco as mj
         from flygym.utils.mjcf import set_mujoco_globals
 
         yaml_content = (
@@ -274,7 +273,6 @@ class TestSetMujocoGlobals:
 
     def test_missing_yaml_raises(self, tmp_path):
         """set_mujoco_globals raises when the YAML file does not exist."""
-        import mujoco as mj
         from flygym.utils.mjcf import set_mujoco_globals
 
         spec = mj.MjSpec()

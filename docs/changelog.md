@@ -1,5 +1,16 @@
 # Changelog
 
+## Version 2.1.2
+
+### Changes
+- Allowed Pillow 13 (`pillow>=11,<14`).
+
+### Bug fixes
+- Fixed `get_bodysegment_contact_forces` ignoring all but the last geom of multi-geom segments (FlyBody, musculoskeletal) (#294, #331).
+
+### Contributors
+@sibocw, @Jeevash23, @@omnilink-tech
+
 ## Version 2.1.1
 
 ### Additions
