@@ -2,6 +2,9 @@
 
 ## Version 2.1.2
 
+### Changes
+- Allowed Pillow 13 (`pillow>=11,<14`).
+
 ## Version 2.1.1
 
 ### Additions
