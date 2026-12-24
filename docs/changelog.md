@@ -2,6 +2,9 @@
 
 ## Version 2.1.2
 
+### Bug fixes
+- Fixed `get_bodysegment_contact_forces` ignoring all but the last geom of multi-geom segments (FlyBody, musculoskeletal) (#294, #331).
+
 ## Version 2.1.1
 
 ### Additions
