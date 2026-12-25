@@ -143,6 +143,26 @@
 
         On a GPU runtime, `pip` may warn that Colab's preinstalled `cudf`/`cuml` (RAPIDS) require `numba<0.62` while FlyGym installs a newer `numba`. This warning is harmless: the tutorials use MuJoCo Warp, not RAPIDS, so the upgraded `numba` does not affect them.
 
+## Pooling eye images with PyTorch
+
+`flygym.vision.device_retina.DeviceRetina` requires PyTorch. Install the
+PyTorch build appropriate for your device. CUDA pooling takes a channel-last RGB
+tensor on the same GPU as the cached retinal map.
+
+```python
+from flygym.vision.device_retina import DeviceRetina
+from flygym.vision.retina import Retina
+
+pooler = DeviceRetina(Retina(), device="cuda:0")
+observations = pooler.pool(eye_rgb)  # (..., H, W, 3) -> (..., ommatidia, 2)
+```
+
+Use uint8 RGB or normalized float32 RGB from the Warp renderer. Pooling
+preserves leading axes, including world and eye order. The returned float64
+values use the same normalization as `Retina.fisheye_image_to_hex_pxls`.
+From a checkout, run `python scripts/dev/benchmark_device_retina.py` to
+measure warm latency and peak CUDA tensor allocation.
+
 !!! warning "Special notes for rendering on machines without a display"
 
     If you are using a machine without a display (e.g. a server), you will need to switch the renderer to EGL (see [this page](https://docs.pytorch.org/rl/main/reference/generated/knowledge_base/MUJOCO_INSTALLATION.html#prerequisite-for-rendering-all-mujoco-versions) for details). This requires setting the following environment variables before running FlyGym:
