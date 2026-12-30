@@ -76,6 +76,12 @@ class TestFlyConstruction:
         fly = FlyBody()
         assert fly.name == "flybody"
 
+    def test_flybody_air_is_in_mm_units(self):
+        """Density in g/mm^3 and viscosity in g/(mm*s), like the rest of the model."""
+        mj_model, _ = FlyBody().compile()
+        assert mj_model.opt.density == pytest.approx(1.28e-6)
+        assert mj_model.opt.viscosity == pytest.approx(1.85e-5)
+
     def test_fly_custom_name(self):
         fly = NeuroMechFly(name="myfly")
         assert fly.name == "myfly"

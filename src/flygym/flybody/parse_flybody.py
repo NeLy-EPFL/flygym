@@ -801,6 +801,14 @@ def parse_globals(xml_path, yaml_path):
             for g in parsed_globals["option"]["gravity"]
         ]
 
+    # The density and viscosity of the medium (air) also need converting. MuJoCo applies
+    # fluid forces whenever they are non-zero.
+    for attr in ("density", "viscosity"):
+        if attr in parsed_globals.get("option", {}):
+            parsed_globals["option"][attr] = _scale_numeric_value(
+                parsed_globals["option"][attr], units_mapping[attr]
+            )
+
     # The source XML may have no <compiler> element, in which case the loop above
     # never created this key; setdefault avoids a KeyError. flybody intentionally
     # keeps fusestatic disabled.
