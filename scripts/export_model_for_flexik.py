@@ -11,10 +11,13 @@ from pathlib import Path
 import mujoco as mj
 import numpy as np
 
-from flygym.anatomy import AxisOrder, JointPreset, Skeleton
+from flygym.anatomy import AxisOrder, FusedTrochanterFemurJointPreset, Skeleton
 from flygym.compose import KinematicPosePreset, NeuroMechFly
 
-JOINT_PRESET = JointPreset.ALL_BIOLOGICAL
+# The FlexIK body plan has one link per leg segment with a joint, so it uses the
+# wangchen2023 body, whose trochanter and femur are fused into one segment.
+BODY_VERSION = "wangchen2023"
+JOINT_PRESET = FusedTrochanterFemurJointPreset.ALL_BIOLOGICAL
 AXIS_ORDER = AxisOrder.YAW_PITCH_ROLL
 NEUTRAL_POSE = KinematicPosePreset.NEUTRAL
 
@@ -41,7 +44,7 @@ BODYPLAN_NAME = "neuromechfly_ypr_legs"
 
 def compose_model() -> mj.MjModel:
     """Compose a standalone fly with joints only -- no actuators, no world."""
-    fly = NeuroMechFly()
+    fly = NeuroMechFly(body_version=BODY_VERSION)
     skeleton = Skeleton(joint_preset=JOINT_PRESET, axis_order=AXIS_ORDER)
     fly.add_joints(skeleton, NEUTRAL_POSE)
     # A standalone fly has no free joint, so its root segment would otherwise get

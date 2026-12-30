@@ -8,8 +8,13 @@ import numpy as np
 import mujoco as mj
 
 from flygym.anatomy import (
+    ALL_SEGMENT_NAMES,
+    ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR,
     ActuatedDOFPreset,
-    ContactBodiesPreset,
+    AxisOrder,
+    FusedTrochanterFemurJointPreset,
+    JointPreset,
+    Skeleton,
     LEGS,
     AnatomicalJoint,
     BodySegment,
@@ -96,8 +101,6 @@ class TestFlyConstruction:
         )
 
     def test_all_segment_names_present(self):
-        from flygym.anatomy import ALL_SEGMENT_NAMES
-
         fly = NeuroMechFly()
         body_names = {seg.name for seg in fly.bodyseg_to_mjcfbody}
         assert set(ALL_SEGMENT_NAMES) == body_names
@@ -244,8 +247,6 @@ class TestFlyCompile:
         assert mj_model.nv == expected_dofs
 
     def test_get_bodysegs_order_length(self, fly_with_joints):
-        from flygym.anatomy import ALL_SEGMENT_NAMES
-
         order = list(fly_with_joints.get_bodysegs_order())
         assert len(order) == len(ALL_SEGMENT_NAMES)
 
@@ -860,7 +861,7 @@ class TestFlatGroundWorldContactOptions:
             fly,
             spawn_position=[0, 0, 1.5],
             spawn_rotation=Rotation3D("quat", [1, 0, 0, 0]),
-            bodysegs_with_ground_contact=ContactBodiesPreset.LEGS_ONLY,
+            bodysegs_with_ground_contact=fly.CONTACT_BODIES_PRESET_CLASS.LEGS_ONLY,
         )
         mj_model, _ = world.compile()
         assert mj_model is not None
@@ -885,10 +886,109 @@ class TestFlatGroundWorldContactOptions:
             fly,
             spawn_position=[0, 0, 1.5],
             spawn_rotation=Rotation3D("quat", [1, 0, 0, 0]),
-            bodysegs_with_ground_contact=ContactBodiesPreset.TIBIA_TARSUS_ONLY,
+            bodysegs_with_ground_contact=fly.CONTACT_BODIES_PRESET_CLASS.TIBIA_TARSUS_ONLY,
         )
         mj_model, _ = world.compile()
         assert mj_model is not None
+
+
+# ==============================================================================
+# NeuroMechFly body versions
+# ==============================================================================
+
+
+class TestBodyVersions:
+    def test_invalid_body_version_raises(self):
+        with pytest.raises(ValueError, match="body_version"):
+            NeuroMechFly(body_version="nmf2024")
+
+    @pytest.mark.parametrize(
+        "body_version, segment_names",
+        [
+            ("rev2026", ALL_SEGMENT_NAMES),
+            ("wangchen2023", ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR),
+        ],
+    )
+    def test_body_segments(self, body_version, segment_names):
+        fly = NeuroMechFly(body_version=body_version)
+        assert {seg.name for seg in fly.bodyseg_to_mjcfbody} == set(segment_names)
+        # The anatomy settings match the body segments
+        contact_preset = fly.CONTACT_BODIES_PRESET_CLASS.ALL
+        assert {seg.name for seg in contact_preset.to_body_segments_list()} == set(
+            segment_names
+        )
+        assert {f"lf_{link}" for link in fly.LEG_LINKS} <= set(segment_names)
+
+    def test_rev2026_claws_and_pulvilli_are_visual_only(self):
+        fly = NeuroMechFly(body_version="rev2026")
+        fly.colorize()
+        mj_model, _ = fly.compile()
+        # Same model without the visual-only geoms
+        spec_without = fly.mjcf_root.copy()
+        for geoms in fly.bodyseg_to_mjcfvisualgeom.values():
+            for geom in geoms:
+                spec_without.delete(spec_without.geom(geom.name))
+        spec_without.compiler.fusestatic = False  # as in `fly.compile()`
+        model_without = spec_without.compile()
+        np.testing.assert_array_equal(mj_model.body_mass, model_without.body_mass)
+        np.testing.assert_array_equal(mj_model.body_inertia, model_without.body_inertia)
+        for leg in LEGS:
+            tarsus5 = BodySegment(f"{leg}_tarsus5")
+            visual_geoms = fly.bodyseg_to_mjcfvisualgeom[tarsus5]
+            assert [g.name for g in visual_geoms] == [f"{leg}_claws", f"{leg}_pulvilli"]
+            for geom in visual_geoms:
+                geom_id = mj.mj_name2id(mj_model, mj.mjtObj.mjOBJ_GEOM, geom.name)
+                assert mj_model.geom_contype[geom_id] == 0
+                assert mj_model.geom_conaffinity[geom_id] == 0
+                assert mj_model.geom_group[geom_id] == 0
+                assert mj_model.body(mj_model.geom_bodyid[geom_id]).name == tarsus5.name
+            assert len(fly.bodyseg_to_mjcfgeom[tarsus5]) == 1
+
+    def test_rev2026_claws_have_no_ground_contact(self):
+        fly = NeuroMechFly(name="contact_fly", body_version="rev2026")
+        world = FlatGroundWorld()
+        world.add_fly(
+            fly,
+            spawn_position=[0, 0, 1.5],
+            spawn_rotation=Rotation3D("quat", [1, 0, 0, 0]),
+            bodysegs_with_ground_contact=fly.CONTACT_BODIES_PRESET_CLASS.ALL,
+        )
+        pair_names = [pair.name for pair in world.mjcf_root.pairs]
+        assert any("tarsus5" in name for name in pair_names)
+        assert not any("claws" in name or "pulvilli" in name for name in pair_names)
+
+    def test_wangchen2023_has_no_visual_only_geoms(self):
+        fly = NeuroMechFly(body_version="wangchen2023")
+        assert fly.bodyseg_to_mjcfvisualgeom == {}
+
+    @pytest.mark.parametrize(
+        "preset",
+        [
+            KinematicPosePreset.NEUTRAL,
+            KinematicPosePreset.NEUTRAL_FREE,
+            KinematicPosePreset.NEUTRAL_TETHERED,
+        ],
+    )
+    def test_pose_presets_on_rev2026(self, preset):
+        fly = NeuroMechFly(body_version="rev2026")
+        skeleton = Skeleton(
+            axis_order=AxisOrder.YAW_PITCH_ROLL,
+            joint_preset=JointPreset.ALL_BIOLOGICAL,
+        )
+        fly.add_joints(skeleton, neutral_pose=preset)
+        lookup = fly.get_pose_lookup(preset)
+        # Every DoF with an angle in the preset exists on the fly
+        assert set(lookup) <= {dof.name for dof in skeleton.iter_jointdofs()}
+        assert any(angle != 0 for angle in fly.jointdof_to_neutralangle.values())
+
+    def test_rev2026_pose_preset_on_wangchen2023_raises(self):
+        fly = NeuroMechFly(body_version="wangchen2023")
+        skeleton = Skeleton(
+            axis_order=AxisOrder.YAW_PITCH_ROLL,
+            joint_preset=FusedTrochanterFemurJointPreset.LEGS_ONLY,
+        )
+        with pytest.raises(ValueError, match="rev2026"):
+            fly.add_joints(skeleton, neutral_pose=KinematicPosePreset.NEUTRAL_FREE)
 
 
 # ==============================================================================

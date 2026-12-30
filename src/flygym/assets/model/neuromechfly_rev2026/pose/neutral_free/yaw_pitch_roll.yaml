@@ -1,0 +1,53 @@
+# NeuroMechFly rev2026 neutral pose, free: median over 7 flies (hexaview
+# recordings), fitted onto the rev2026 model in NeLy-EPFL/neuromechfly-model
+# (commit 09150af, poses/neutral_free.yaml).
+#
+# Symmetrized here: each left joint angle is the mean of the measured left and right
+# angles (right legs take the same values, which mirrors them), and roll and yaw of
+# the midline joints (head, abdomen; all below 2 deg) are set to 0. DoFs are renamed
+# to separate trochanter and femur segments. Joints not listed (antennae, wings,
+# halteres, proboscis) were not measured and are left at 0.
+angle_unit: degree
+
+axis_order: [yaw, pitch, roll]
+
+joint_angles:
+  c_abdomen12-c_abdomen3-pitch: -0.8
+  c_abdomen3-c_abdomen4-pitch: -5.5
+  c_abdomen4-c_abdomen5-pitch: -8.8
+  c_abdomen5-c_abdomen6-pitch: -5.0
+  c_thorax-c_abdomen12-pitch: -12.3
+  c_thorax-c_head-pitch: 1.5
+  c_thorax-lf_coxa-pitch: 25.8
+  c_thorax-lf_coxa-roll: 47.6
+  c_thorax-lf_coxa-yaw: -9.8
+  c_thorax-lh_coxa-pitch: 27.1
+  c_thorax-lh_coxa-roll: 126.1
+  c_thorax-lh_coxa-yaw: 20.2
+  c_thorax-lm_coxa-pitch: 13.2
+  c_thorax-lm_coxa-roll: 110.7
+  c_thorax-lm_coxa-yaw: 6.9
+  lf_coxa-lf_trochanter-pitch: -139.9
+  lf_coxa-lf_trochanter-roll: 22.4
+  lf_femur-lf_tibia-pitch: 108.7
+  lf_tarsus1-lf_tarsus2-pitch: -14.4
+  lf_tarsus2-lf_tarsus3-pitch: -14.4
+  lf_tarsus3-lf_tarsus4-pitch: -14.4
+  lf_tarsus4-lf_tarsus5-pitch: -14.4
+  lf_tibia-lf_tarsus1-pitch: -40.7
+  lh_coxa-lh_trochanter-pitch: -85.2
+  lh_coxa-lh_trochanter-roll: -4.1
+  lh_femur-lh_tibia-pitch: 115.4
+  lh_tarsus1-lh_tarsus2-pitch: -12.5
+  lh_tarsus2-lh_tarsus3-pitch: -12.5
+  lh_tarsus3-lh_tarsus4-pitch: -12.5
+  lh_tarsus4-lh_tarsus5-pitch: -12.5
+  lh_tibia-lh_tarsus1-pitch: -46.2
+  lm_coxa-lm_trochanter-pitch: -116.4
+  lm_coxa-lm_trochanter-roll: 24.4
+  lm_femur-lm_tibia-pitch: 117.9
+  lm_tarsus1-lm_tarsus2-pitch: -13.1
+  lm_tarsus2-lm_tarsus3-pitch: -13.1
+  lm_tarsus3-lm_tarsus4-pitch: -13.1
+  lm_tarsus4-lm_tarsus5-pitch: -13.1
+  lm_tibia-lm_tarsus1-pitch: -36.3

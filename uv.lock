@@ -2,9 +2,9 @@ version = 1
 revision = 5
 requires-python = ">=3.12, <3.16"
 resolution-markers = [
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version >= '3.14' and sys_platform == 'win32'",
     "python_full_version >= '3.14' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version >= '3.14' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version < '3.14' and sys_platform == 'win32'",
@@ -872,11 +872,15 @@ warp = [
     { name = "mujoco-warp" },
     { name = "warp-lang" },
 ]
+zhao2025-eyemap = [
+    { name = "flygym-zhao2025-eyemap" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "build", marker = "extra == 'dev'", specifier = ">=1.0,<2.0" },
     { name = "fast-simplification", marker = "extra == 'dev'", specifier = "==0.1.13" },
+    { name = "flygym-zhao2025-eyemap", marker = "extra == 'zhao2025-eyemap'", specifier = ">=0.1" },
     { name = "gymnasium", marker = "extra == 'rl'", specifier = ">=1.0,<2.0" },
     { name = "imageio", specifier = ">=2.37,<3.0" },
     { name = "imageio-ffmpeg", specifier = "==0.6.0" },
@@ -913,7 +917,7 @@ requires-dist = [
     { name = "rtree", marker = "extra == 'dev'", specifier = ">=1.0,<2.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.15.13" },
     { name = "scipy", specifier = ">=1.15,<2.0" },
-    { name = "setuptools", marker = "extra == 'dev'", specifier = ">=68" },
+    { name = "setuptools", marker = "extra == 'dev'", specifier = ">=77" },
     { name = "setuptools", marker = "extra == 'rl'", specifier = "<81" },
     { name = "shapely", marker = "extra == 'dev'", specifier = ">=2.0,<3.0" },
     { name = "stable-baselines3", marker = "extra == 'rl'", specifier = ">=2.7,<3.0" },
@@ -924,7 +928,19 @@ requires-dist = [
     { name = "twine", marker = "extra == 'dev'", specifier = ">=6.0,<7.0" },
     { name = "warp-lang", marker = "extra == 'warp'", specifier = ">=1.15" },
 ]
-provides-extras = ["warp", "dev", "examples", "rl"]
+provides-extras = ["warp", "dev", "examples", "zhao2025-eyemap", "rl"]
+
+[[package]]
+name = "flygym-zhao2025-eyemap"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/33/c2/e395a079440cc7225234081b903274987bb1852bce881cad37957ea51a02/flygym_zhao2025_eyemap-0.1.0.tar.gz", hash = "sha256:c03ee30850598300d25af102c317ecd47bb13824962709ca744bc6f6c77d870e", size = 216454, upload-time = "2026-12-30T13:40:21.073Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/07/a2/d3956e80ae9a248d7baf7d6ebe5f589a82c105b48907bcbb1fcb45ba7f46/flygym_zhao2025_eyemap-0.1.0-py3-none-any.whl", hash = "sha256:6f0d46ad0521c6a3064cf7b5ae8fa4576c9b5ccebaa4be568f31989e8c467ef1", size = 214078, upload-time = "2026-12-30T13:40:19.777Z" },
+]
 
 [[package]]
 name = "fonttools"

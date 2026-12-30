@@ -1,8 +1,13 @@
+from os import PathLike
+from typing import Literal, Optional
+
 import numpy as np
 import numba as nb
-from typing import Optional
-from flygym import assets_dir
 import yaml
+
+from flygym.compose.fly.neuromechfly import BODY_VERSIONS
+
+Eye = Literal["left", "right"]
 
 
 class Retina:
@@ -17,12 +22,17 @@ class Retina:
     ----------
     ommatidia_id_map : np.ndarray
         Integer NumPy array of shape (nrows, ncols) where the value
-        indicates the ID of the ommatidium (starting from 1). 0 indicates
-        background (outside the hex lattice).
+        indicates the ID of the ommatidium (starting from 1) in the
+        fisheye-corrected image of the left eye. 0 indicates background
+        (outside the hex lattice).
+    ommatidia_id_map_right : np.ndarray
+        Same as ``ommatidia_id_map``, but for the right eye.
     num_pixels_per_ommatidia : np.ndarray
         Integer NumPy array of shape (max(ommatidia_id_map),) where the
         value of each element indicates the number of raw pixels covered
-        within each ommatidium.
+        within each ommatidium of the left eye.
+    num_pixels_per_ommatidia_right : np.ndarray
+        Same as ``num_pixels_per_ommatidia``, but for the right eye.
     pale_type_mask : np.ndarray
         Integer NumPy array of shape (max(ommatidia_id_map),) where the
         value of each element indicates whether the ommatidium is pale-type
@@ -43,14 +53,14 @@ class Retina:
     ----------
     ommatidia_id_map : np.ndarray
         Integer NumPy array of shape (nrows, ncols) where the value
-        indicates the ID of the ommatidium (starting from 1). 0 indicates
-        background (outside the hex lattice). By default, the map indicated
-        in the configuration file is loaded.
+        indicates the ID of the ommatidium (starting from 1) in the left
+        eye. 0 indicates background (outside the hex lattice). By default,
+        the map in the eye map file is loaded.
     pale_type_mask : np.ndarray
         Integer NumPy array of shape (max(ommatidia_id_map),) where the
         value of each element indicates whether the ommatidium is pale-type
-        (1) or yellow-type (0). By default, the mask indicated in the
-        configuration file is used.
+        (1) or yellow-type (0). Shared by both eyes. By default, the mask
+        in the eye map file is used.
     distortion_coefficient : float
         A coefficient determining the extent of fisheye effect applied to
         the raw MuJoCo camera images. By default, the value indicated in
@@ -66,6 +76,24 @@ class Retina:
         The number of columns in the raw image rendered by the MuJoCo
         camera. By default, the value used in the configuration file is
         used.
+    ommatidia_id_map_right : np.ndarray, optional
+        Same as ``ommatidia_id_map``, but for the right eye. It must have
+        the same ommatidia IDs. By default, the ``ommatidia_id_map_right``
+        array of the eye map file if it has one, otherwise the same map as
+        the left eye. Since the right eye camera mirrors the left one, a
+        shared map gives the right eye a mirrored layout.
+    vision_config_path : PathLike, optional
+        Path to the vision configuration file (e.g. ``vision.yaml`` of a
+        NeuroMechFly body version), which provides the defaults of
+        ``distortion_coefficient``, ``zoom``, ``nrows`` and ``ncols``. By
+        default, the one of the ``"wangchen2023"`` NeuroMechFly body version,
+        whose camera settings FlyBody and the musculoskeletal fly also use.
+    eye_map_path : PathLike, optional
+        Path to the ``.npz`` eye map file with ``ommatidia_id_map`` and
+        ``pale_mask`` arrays (and optionally ``ommatidia_id_map_right``),
+        which provides the defaults of the ommatidia maps and
+        ``pale_type_mask``. By default, the one of the ``"wangchen2023"``
+        NeuroMechFly body version (see ``vision_config_path``).
     """
 
     def __init__(
@@ -76,18 +104,31 @@ class Retina:
         zoom: Optional[float] = None,
         nrows: Optional[int] = None,
         ncols: Optional[int] = None,
+        *,
+        ommatidia_id_map_right: Optional[np.ndarray] = None,
+        vision_config_path: Optional[PathLike] = None,
+        eye_map_path: Optional[PathLike] = None,
     ) -> None:
-        # Load parameters from config file if not supplied
-        with open(assets_dir / "model/neuromechfly/vision.yaml", "r") as f:
+        if vision_config_path is None or eye_map_path is None:
+            # These match the eye cameras of FlyBody and the musculoskeletal fly.
+            # NeuroMechFly passes the files of its own body version.
+            default_spec = BODY_VERSIONS["wangchen2023"]
+            vision_config_path = vision_config_path or default_spec.vision_config_path
+            eye_map_path = eye_map_path or default_spec.eye_map_path
+
+        # Load parameters from config files if not supplied
+        with open(vision_config_path, "r") as f:
             vision_config = yaml.safe_load(f)
 
-        if ommatidia_id_map is None:
-            with np.load(assets_dir / "model/neuromechfly/compound_eye.npz") as data:
-                ommatidia_id_map = data["ommatidia_id_map"]
-
-        if pale_type_mask is None:
-            with np.load(assets_dir / "model/neuromechfly/compound_eye.npz") as data:
-                pale_type_mask = data["pale_mask"].astype(int)
+        with np.load(eye_map_path) as eye_map:
+            if ommatidia_id_map is None:
+                ommatidia_id_map = eye_map["ommatidia_id_map"]
+                if ommatidia_id_map_right is None:
+                    ommatidia_id_map_right = eye_map.get("ommatidia_id_map_right")
+            if pale_type_mask is None:
+                pale_type_mask = eye_map["pale_mask"].astype(int)
+        if ommatidia_id_map_right is None:
+            ommatidia_id_map_right = ommatidia_id_map
 
         if distortion_coefficient is None:
             distortion_coefficient = vision_config["fisheye_distortion_coefficient"]
@@ -102,9 +143,16 @@ class Retina:
             ncols = vision_config["raw_img_width_px"]
 
         self.ommatidia_id_map = ommatidia_id_map.astype(np.int16)
-        _unique_count = np.unique(ommatidia_id_map, return_counts=True)
-        self.num_pixels_per_ommatidia = _unique_count[1][1:]
+        self.ommatidia_id_map_right = ommatidia_id_map_right.astype(np.int16)
+        self.num_pixels_per_ommatidia = _count_pixels_per_ommatidium(ommatidia_id_map)
+        self.num_pixels_per_ommatidia_right = _count_pixels_per_ommatidium(
+            ommatidia_id_map_right
+        )
         self.num_ommatidia_per_eye = len(self.num_pixels_per_ommatidia)
+        if len(self.num_pixels_per_ommatidia_right) != self.num_ommatidia_per_eye:
+            raise ValueError(
+                "The left and right ommatidia ID maps must have the same ommatidia."
+            )
         self.pale_type_mask = pale_type_mask
         self.distortion_coefficient = distortion_coefficient
         self.zoom = zoom
@@ -116,14 +164,32 @@ class Retina:
             nrows, ncols, zoom, distortion_coefficient
         )
 
-    def raw_image_to_hex_pxls(self, raw_img: np.ndarray) -> np.ndarray:
+    def get_ommatidia_id_map(self, eye: Eye = "left") -> np.ndarray:
+        """Return the ommatidia ID map of the given eye."""
+        return self._get_eye_maps(eye)[0]
+
+    def _get_eye_maps(self, eye: Eye) -> tuple[np.ndarray, np.ndarray]:
+        """Return the ommatidia ID map and the number of pixels per ommatidium
+        of the given eye."""
+        if eye == "left":
+            return self.ommatidia_id_map, self.num_pixels_per_ommatidia
+        if eye == "right":
+            return self.ommatidia_id_map_right, self.num_pixels_per_ommatidia_right
+        raise ValueError(f"eye must be 'left' or 'right', got {eye!r}.")
+
+    def raw_image_to_hex_pxls(
+        self, raw_img: np.ndarray, eye: Eye = "left"
+    ) -> np.ndarray:
         """Given a raw image from an eye (one camera), simulate what the
         fly would see.
 
         Parameters
         ----------
         raw_img : np.ndarray
-            RGB image with the shape (H, W, 3) returned by the camera.
+            RGB image with the shape (H, W, 3) returned by the camera,
+            after fisheye correction.
+        eye : str
+            Eye that the image is from, ``"left"`` or ``"right"``.
 
         Returns
         -------
@@ -132,14 +198,14 @@ class Retina:
             eyes. It is a (N, 2) array where the first dimension is for the
             N ommatidia, and the second dimension is for the two channels.
         """
+        ommatidia_id_map, num_pixels_per_ommatidia = self._get_eye_maps(eye)
         return self._raw_image_to_hex_pxls(
-            raw_img,
-            self.ommatidia_id_map,
-            self.num_pixels_per_ommatidia,
-            self.pale_type_mask,
+            raw_img, ommatidia_id_map, num_pixels_per_ommatidia, self.pale_type_mask
         )
 
-    def fisheye_image_to_hex_pxls(self, raw_img: np.ndarray) -> np.ndarray:
+    def fisheye_image_to_hex_pxls(
+        self, raw_img: np.ndarray, eye: Eye = "left"
+    ) -> np.ndarray:
         """Apply fisheye correction to a raw camera image and pool it into
         ommatidia readings in a single pass. This is equivalent to, but
         faster than, ``raw_image_to_hex_pxls(correct_fisheye(raw_img))``.
@@ -149,6 +215,8 @@ class Retina:
         raw_img : np.ndarray
             Raw uint8 RGB image of shape (nrows, ncols, 3) returned by the
             camera.
+        eye : str
+            Eye that the image is from, ``"left"`` or ``"right"``.
 
         Returns
         -------
@@ -162,11 +230,12 @@ class Retina:
                 f"got {raw_img.dtype} of shape {raw_img.shape}."
             )
 
+        ommatidia_id_map, num_pixels_per_ommatidia = self._get_eye_maps(eye)
         return self._pool_fisheye_image(
             np.ascontiguousarray(raw_img),
             self._fisheye_lookup,
-            self.ommatidia_id_map,
-            self.num_pixels_per_ommatidia,
+            ommatidia_id_map,
+            num_pixels_per_ommatidia,
             self.pale_type_mask,
         )
 
@@ -185,7 +254,9 @@ class Retina:
                 denom = 1 - (distortion_coefficient * dst_radius_norm_sq) + 1e-6
                 src_row = int(((dst_row_norm / denom + 1) * nrows) / 2)
                 src_col = int(((dst_col_norm / denom + 1) * ncols) / 2)
-                if 0 <= src_row < nrows and 0 <= src_col < ncols:
+                # Beyond the radius where denom <= 0, the mapping folds back onto
+                # mirrored copies of the image, so treat these pixels as out of bounds
+                if denom > 0 and 0 <= src_row < nrows and 0 <= src_col < ncols:
                     lookup[dst_row * ncols + dst_col] = src_row * ncols + src_col
         return lookup
 
@@ -217,7 +288,11 @@ class Retina:
         return vals / 255
 
     def hex_pxls_to_human_readable(
-        self, ommatidia_reading: np.ndarray, color_8bit=False, default_value=0
+        self,
+        ommatidia_reading: np.ndarray,
+        color_8bit=False,
+        default_value=0,
+        eye: Eye = "left",
     ) -> np.ndarray:
         """Given the intensity readings for all ommatidia in one eye,
         convert them to an (nrows, ncols) image with hexagonal blocks that
@@ -236,6 +311,8 @@ class Retina:
         default_value : int or float
             The value to use for pixels that are not covered by any ommatidium.
             By default, this is 0 (black).
+        eye : str
+            Eye that the reading is from, ``"left"`` or ``"right"``.
 
         Returns
         -------
@@ -252,11 +329,12 @@ class Retina:
                 "ommatidia in the eye."
             )
         ommatidia_reading = ommatidia_reading.reshape(self.num_ommatidia_per_eye, -1)
+        ommatidia_id_map = self.get_ommatidia_id_map(eye)
 
         # Use 8-bit color if requested (this speeds up rendering)
         dtype = np.uint8 if color_8bit else ommatidia_reading.dtype
         processed_image_flat = np.full(
-            (self.ommatidia_id_map.size, *ommatidia_reading.shape[1:]),
+            (ommatidia_id_map.size, *ommatidia_reading.shape[1:]),
             default_value,
             dtype=dtype,
         )
@@ -265,12 +343,10 @@ class Retina:
 
         # Run JIT'ed resampling function
         self._hex_pxls_to_human_readable(
-            ommatidia_reading, self.ommatidia_id_map, processed_image_flat
+            ommatidia_reading, ommatidia_id_map, processed_image_flat
         )
 
-        return processed_image_flat.reshape(
-            (*self.ommatidia_id_map.shape, *input_shape[1:])
-        )
+        return processed_image_flat.reshape((*ommatidia_id_map.shape, *input_shape[1:]))
 
     def correct_fisheye(self, img: np.ndarray) -> np.ndarray:
         """
@@ -355,7 +431,14 @@ class Retina:
                 src_col = int(((src_col_norm + 1) * ncols) / 2)
 
                 # if new pixel is in bounds copy from source pixel to destination pixel
-                if 0 <= src_row < nrows and 0 <= src_col < ncols:
+                # (beyond the radius where denom <= 0, the mapping folds back onto
+                # mirrored copies of the image, so these pixels are out of bounds)
+                if denom > 0 and 0 <= src_row < nrows and 0 <= src_col < ncols:
                     dst_img[dst_row][dst_col] = img[src_row][src_col]
 
         return dst_img
+
+
+def _count_pixels_per_ommatidium(ommatidia_id_map: np.ndarray) -> np.ndarray:
+    """Number of pixels of each ommatidium (IDs from 1) in an ommatidia ID map."""
+    return np.unique(ommatidia_id_map, return_counts=True)[1][1:]

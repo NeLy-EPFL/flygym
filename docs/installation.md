@@ -30,6 +30,12 @@
     pip install flygym[rl]
     ```
 
+    Add the `zhao2025-eyemap` optional dependency to simulate vision with the compound eye map built from Zhao et al. (2025)'s measured ommatidia (`NeuroMechFly(eye_map="zhao2025")`; see [NeuroMechFly body versions](body_versions.md#the-zhao2025-eye-map)). It installs the separate package `flygym-zhao2025-eyemap`, which is licensed under GPL-3.0:
+
+    ```sh
+    pip install "flygym[zhao2025-eyemap]"
+    ```
+
     You can combine multiple optional dependencies in one command. For example:
 
     ```sh
@@ -57,6 +63,8 @@
     ```sh
     uv sync --extra warp --extra dev --extra examples
     ```
+
+    Add `--extra rl` for reinforcement-learning training and `--extra zhao2025-eyemap` for the Zhao et al. (2025) compound eye map (GPL-3.0; see the pip instructions).
 
     !!! note
 

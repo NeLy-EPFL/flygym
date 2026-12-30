@@ -15,6 +15,7 @@ from flygym.anatomy import (
     Skeleton,
 )
 from flygym.compose.fly import NeuroMechFly, FlyBody, ActuatorType
+from flygym.compose.fly.neuromechfly import BODY_VERSIONS, DEFAULT_BODY_VERSION
 from flygym.compose.pose import KinematicPosePreset
 from flygym.compose.world import TetheredWorld
 from flygym.flybody import (
@@ -36,7 +37,14 @@ from flygym.vision.retina import Retina
 
 @pytest.fixture(scope="module")
 def vision_config():
-    with open(assets_dir / "model/neuromechfly/vision.yaml") as f:
+    with open(BODY_VERSIONS[DEFAULT_BODY_VERSION].vision_config_path) as f:
+        return yaml.safe_load(f)
+
+
+@pytest.fixture(scope="module")
+def retina_default_vision_config():
+    """Vision config that `Retina()` falls back to without explicit paths."""
+    with open(BODY_VERSIONS["wangchen2023"].vision_config_path) as f:
         return yaml.safe_load(f)
 
 
@@ -56,21 +64,27 @@ class TestRetinaConstruction:
         r = Retina()
         assert r is not None
 
-    def test_default_dimensions_match_config(self, vision_config):
+    def test_default_dimensions_match_config(self, retina_default_vision_config):
         r = Retina()
-        assert r.nrows == vision_config["raw_img_height_px"]
-        assert r.ncols == vision_config["raw_img_width_px"]
+        assert r.nrows == retina_default_vision_config["raw_img_height_px"]
+        assert r.ncols == retina_default_vision_config["raw_img_width_px"]
 
-    def test_default_num_ommatidia_matches_config(self, vision_config):
-        r = Retina()
-        assert r.num_ommatidia_per_eye == vision_config["num_ommatidia_per_eye"]
-
-    def test_default_distortion_and_zoom_match_config(self, vision_config):
+    def test_default_num_ommatidia_matches_config(self, retina_default_vision_config):
         r = Retina()
         assert (
-            r.distortion_coefficient == vision_config["fisheye_distortion_coefficient"]
+            r.num_ommatidia_per_eye
+            == retina_default_vision_config["num_ommatidia_per_eye"]
         )
-        assert r.zoom == vision_config["fisheye_zoom"]
+
+    def test_default_distortion_and_zoom_match_config(
+        self, retina_default_vision_config
+    ):
+        r = Retina()
+        assert (
+            r.distortion_coefficient
+            == retina_default_vision_config["fisheye_distortion_coefficient"]
+        )
+        assert r.zoom == retina_default_vision_config["fisheye_zoom"]
 
     def test_ommatidia_id_map_shape_and_dtype(self):
         r = Retina()
@@ -96,6 +110,42 @@ class TestRetinaConstruction:
         assert r.ncols == 80
         assert r.distortion_coefficient == 1.5
         assert r.zoom == 2.0
+
+
+class TestRetinaPerEyeMaps:
+    def test_right_map_defaults_to_left_map(self):
+        r = Retina()
+        np.testing.assert_array_equal(r.ommatidia_id_map_right, r.ommatidia_id_map)
+
+    def test_right_map_is_used_for_right_eye(self):
+        # With a mirrored map, the right eye sees a mirrored image like the left eye
+        # sees the original image
+        left_map = Retina().ommatidia_id_map
+        r = Retina(ommatidia_id_map_right=np.fliplr(left_map))
+        img = np.random.default_rng(0).integers(
+            0, 256, (r.nrows, r.ncols, 3), dtype=np.uint8
+        )
+        np.testing.assert_allclose(
+            r.raw_image_to_hex_pxls(np.ascontiguousarray(np.fliplr(img)), eye="right"),
+            r.raw_image_to_hex_pxls(img, eye="left"),
+        )
+        np.testing.assert_array_equal(
+            r.hex_pxls_to_human_readable(
+                np.arange(r.num_ommatidia_per_eye), eye="right"
+            ),
+            np.fliplr(r.hex_pxls_to_human_readable(np.arange(r.num_ommatidia_per_eye))),
+        )
+
+    def test_mismatched_right_map_raises(self):
+        left_map = Retina().ommatidia_id_map
+        with pytest.raises(ValueError, match="same ommatidia"):
+            Retina(ommatidia_id_map_right=np.minimum(left_map, 5))
+
+    def test_invalid_eye_raises(self):
+        r = Retina()
+        img = np.zeros((r.nrows, r.ncols, 3), dtype=np.uint8)
+        with pytest.raises(ValueError, match="eye"):
+            r.fisheye_image_to_hex_pxls(img, eye="center")
 
 
 class TestRetinaRawImageToHexPxls:
@@ -428,6 +478,13 @@ class TestSimulationGetRawVision:
         simulation_with_vision.get_raw_vision(fly_with_vision.name)
         assert simulation_with_vision.retina is not None
         assert simulation_with_vision.eye_renderer is not None
+
+    def test_retina_uses_files_of_fly(self, simulation_with_vision, fly_with_vision):
+        simulation_with_vision.get_raw_vision(fly_with_vision.name)
+        assert simulation_with_vision._retina_files == (
+            fly_with_vision.vision_config_path,
+            fly_with_vision.eye_map_path,
+        )
 
 
 @pytest.mark.skipif(

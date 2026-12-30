@@ -28,7 +28,8 @@ def sim_and_cam():
     """Simulation of a tethered fly (which uses a mocap body) with a camera."""
     pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(AxisOrder.YAW_PITCH_ROLL)
     skeleton = Skeleton(
-        axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=JointPreset.LEGS_ONLY
+        axis_order=AxisOrder.YAW_PITCH_ROLL,
+        joint_preset=JointPreset.LEGS_ONLY,
     )
     fly = NeuroMechFly(name="rec_fly")
     fly.add_joints(skeleton, neutral_pose=pose)
