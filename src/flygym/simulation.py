@@ -13,6 +13,7 @@ from flygym.recording import TrajectoryRecorder
 from flygym.rendering import Renderer
 from flygym.utils.profiling import print_perf_report
 from flygym.utils.typing import n_jointdofs, n_actuators, n_tendon_actuators
+from flygym.vision.retina import Retina
 
 
 class Simulation:
@@ -543,8 +544,6 @@ class Simulation:
         exists already. All flies share one retina, so they must use the same files.
         Flies without these files (e.g. `MusculoskeletalFly`) use the defaults of
         `Retina`."""
-        from flygym.vision.retina import Retina
-
         fly = self.world.fly_lookup[fly_name]
         retina_files = (
             getattr(fly, "vision_config_path", None),

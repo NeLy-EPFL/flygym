@@ -5,6 +5,8 @@ import numpy as np
 import numba as nb
 import yaml
 
+from flygym.compose.fly.neuromechfly import BODY_VERSIONS
+
 Eye = Literal["left", "right"]
 
 
@@ -108,9 +110,6 @@ class Retina:
         eye_map_path: Optional[PathLike] = None,
     ) -> None:
         if vision_config_path is None or eye_map_path is None:
-            # Imported here to keep this module independent of the fly models
-            from flygym.compose.fly.neuromechfly import BODY_VERSIONS
-
             # These match the eye cameras of FlyBody and the musculoskeletal fly.
             # NeuroMechFly passes the files of its own body version.
             default_spec = BODY_VERSIONS["wangchen2023"]

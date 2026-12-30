@@ -107,7 +107,7 @@ documentation = "https://neuromechfly.org/"
 "Bug Tracker" = "https://github.com/NeLy-EPFL/flygym/issues"
 
 [build-system]
-requires = ["setuptools>=77"]  # first version with `license-files`
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.pytest.ini_options]

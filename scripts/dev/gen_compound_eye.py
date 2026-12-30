@@ -6,20 +6,18 @@ The hexagonal map is sized to the image height in the vision config. If the imag
 wider than the hexagon, the hexagon is centered horizontally.
 
 Usage:
-    python scripts/dev/gen_compound_eye.py [--model-dir neuromechfly_rev2026]
+    python scripts/dev/gen_compound_eye.py
 
-`--model-dir` is a folder under `flygym/assets/model/` holding `vision.yaml`; the map
-is written to `compound_eye.npz` in the same folder.
+For every NeuroMechFly body version, this reads `vision.yaml` in its model folder and
+writes the map to `compound_eye.npz` in the same folder.
 """
-
-import argparse
 
 import numpy as np
 from rasterio.features import rasterize
 from shapely.geometry import Point, Polygon
 import yaml
 
-from flygym import assets_dir
+from flygym.compose.fly.neuromechfly import BODY_VERSIONS
 
 RETINA_SIDE_LEN_HEX = 16  # Bounding hexagon side length in small-hex units.
 OVERALL_LAYOUT = (
@@ -31,8 +29,8 @@ PALE_YELLOW_RATIO = (0.3, 0.7)
 RNG_SEED = 0
 
 
-def load_vision_config(model_dir):
-    with open(model_dir / "vision.yaml") as config_file:
+def load_vision_config(config_path):
+    with open(config_path) as config_file:
         return yaml.safe_load(config_file)
 
 
@@ -137,13 +135,13 @@ def build_pale_mask(num_ommatidia_per_eye, pale_yellow_ratio, rng):
     return mask
 
 
-def main(model_dir):
+def generate_eye_map(vision_config_path, output_path):
     if OVERALL_LAYOUT not in {"vertical", "horizontal"}:
         raise ValueError(
             f"Unsupported OVERALL_LAYOUT: {OVERALL_LAYOUT!r}. Use 'vertical' or 'horizontal'."
         )
 
-    vision_config = load_vision_config(model_dir)
+    vision_config = load_vision_config(vision_config_path)
     raw_img_height_px = vision_config["raw_img_height_px"]
     expected_raw_img_width_px = vision_config["raw_img_width_px"]
     expected_num_ommatidia = vision_config["num_ommatidia_per_eye"]
@@ -178,14 +176,12 @@ def main(model_dir):
     pale_mask = build_pale_mask(num_ommatidia_per_eye, PALE_YELLOW_RATIO, rng)
 
     np.savez_compressed(
-        model_dir / "compound_eye.npz",
+        output_path,
         pale_mask=pale_mask,
         ommatidia_id_map=hex_id_map,
     )
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Generate compound_eye.npz.")
-    parser.add_argument("--model-dir", default="neuromechfly")
-    args = parser.parse_args()
-    main(assets_dir / "model" / args.model_dir)
+    for spec in BODY_VERSIONS.values():
+        generate_eye_map(spec.vision_config_path, spec.eye_map_path)

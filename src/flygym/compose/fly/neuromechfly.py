@@ -129,27 +129,37 @@ class NeuroMechFly(BaseFly):
     Both `NeuroMechFly` and `FlyBody` inherit from `BaseFly` and expose the
     same composition API, so they can be used interchangeably.
 
-    Two versions of the body are available (`body_version`):
+    Each leg consists of a coxa, trochanter, femur, tibia, and five tarsal segments
+    (e.g. `lf_coxa`, `lf_trochanter`, ... for the left front leg). By default, there is
+    no joint between the trochanter and the femur. Use `JointPreset` to choose the
+    joints and `ContactBodiesPreset` to choose the segments that can touch the ground.
+    The claws and pulvilli at the leg tips are visual only (see
+    `bodyseg_to_mjcfvisualgeom`).
 
-    - `"rev2026"` (default): the revised body. The trochanter and the femur are
-      separate body segments (e.g. `lf_trochanter` and `lf_femur`) with no joint
-      between them by default. Use `JointPreset` and `ContactBodiesPreset` with it.
-      Each leg has visual-only claws and pulvilli on its `tarsus5` segment (see
-      `bodyseg_to_mjcfvisualgeom`). Neutral poses: `KinematicPosePreset.NEUTRAL_FREE`
-      and `KinematicPosePreset.NEUTRAL_TETHERED`.
-    - `"wangchen2023"`: the body of NeuroMechFly v2 (Wang-Chen et al., 2024), with
-      a fused `trochanterfemur` segment per leg. Use
-      `FusedTrochanterFemurJointPreset` and `FusedTrochanterFemurContactBodiesPreset`
-      with it. Neutral pose: `KinematicPosePreset.NEUTRAL`.
-
-    Poses defined for the fused anatomy, such as `KinematicPosePreset.NEUTRAL`, can
-    be used on `"rev2026"`: their DoF names are renamed automatically (see
-    `flygym.anatomy.separate_trochanterfemur_in_dof_name`). The coxa-trochanterfemur
-    joint becomes the coxa-trochanter joint, and the trochanterfemur-tibia joint
-    becomes the femur-tibia joint.
+    Two neutral poses are available: `KinematicPosePreset.NEUTRAL_FREE` for a freely
+    standing or walking fly, and `KinematicPosePreset.NEUTRAL_TETHERED` for a tethered
+    fly.
 
     When the MuJoCo compiler parameter `fusestatic` is true, the trochanter and the
     femur are fused at compile time if there is no joint between them.
+
+    !!! info "Using the older NeuroMechFly v2 body"
+
+        Everything above describes the default body, `body_version="rev2026"`. The
+        body of NeuroMechFly v2 (Wang-Chen et al., 2024) remains available as
+        `body_version="wangchen2023"`. The main differences in usage are:
+
+        - Each leg has a single fused `trochanterfemur` segment. Use
+          `FusedTrochanterFemurJointPreset` and
+          `FusedTrochanterFemurContactBodiesPreset` instead of the presets above.
+        - Its only neutral pose is `KinematicPosePreset.NEUTRAL`.
+        - It has no claws or pulvilli.
+
+        Poses made for the older body, such as `KinematicPosePreset.NEUTRAL`, can also
+        be used on the default body. Their DoF names are converted automatically: the
+        coxa-trochanterfemur joint becomes the coxa-trochanter joint, and the
+        trochanterfemur-tibia joint becomes the femur-tibia joint (see
+        `flygym.anatomy.separate_trochanterfemur_in_dof_name`).
 
     Args:
         name: Identifier for this fly instance. Defaults to `"nmf"`.

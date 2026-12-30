@@ -50,7 +50,7 @@ Open viewer in full-screen ↗</a>
 
 ## Key features
 
-- **Biomechanical model:** The biomechanical model is based on a micro-CT scan of a real adult female fly (see our original NeuroMechFly publication). The default body, `rev2026`, has repaired meshes checked against the scan, claws and pulvilli, and neutral poses measured from tracked flies; the NeuroMechFly v2 body remains available (see [NeuroMechFly body versions](body_versions.md)).
+- **Biomechanical model:** The biomechanical model is based on a micro-CT scan of a real adult female fly (see our [original NeuroMechFly publication](https://doi.org/10.1038/s41592-022-01466-7)).
 - **Vision:** The fly has compound eyes consisting of individual units called ommatidia, arranged on a hexagonal lattice or, optionally, along the optical axes measured in a real fly's eye ([Zhao et al., 2025](https://doi.org/10.1038/s41586-025-09276-5)). We have simulated the visual inputs on the fly’s retinas.
 - **Olfaction:** The fly has odor receptors in the antennae and the maxillary palps. We have simulated the odor inputs experienced by the fly by computing the odor/chemical intensity at these locations.
 - **Hierarchical control:** The fly’s Central Nervous System consists of the brain and the Ventral Nerve Cord (VNC), a hierarchy analogous to our brain-spinal cord organization. The user can build a two-part model — one handling brain-level sensory integration and decision making and one handling VNC-level motor control — with an interface between the two consisting of descending (brain-to-VNC) and ascending (VNC-to-brain) representations.
