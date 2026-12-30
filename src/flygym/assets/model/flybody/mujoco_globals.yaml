@@ -6,9 +6,11 @@ compiler:
   fusestatic: 'false'
 option:
   timestep: '0.0001'
-  gravity: ['0', '0', '-9810']  # mm/s^2 (source XML is cm: -981 cm/s^2 x10 -> mm)
-  density: '1.28e-06'  # g/mm^3 (source XML is cm: 0.00128 g/cm^3 x1e-3 -> mm)
-  viscosity: '1.85e-05'  # g/(mm*s) (source XML is cm: 0.000185 g/(cm*s) x1e-1 -> mm)
+  # FlyGym uses mm for length wile TuragaLab/flybody uses cm. The following constants
+  # have been scaled accordingly.
+  gravity: ['0', '0', '-9810']  # mm/s^2, from -981 cm/s^2 in flybody
+  density: '1.28e-06'  # g/mm^3, from 0.00128 g/cm^3 in flybody
+  viscosity: '1.85e-05'  # g/(mm*s), from 0.000185 g/(cm*s) in flybody
   cone: elliptic
   noslip_iterations: '3'
 size:
