@@ -83,8 +83,6 @@ class TestSimulationStep:
         assert simulation.time == pytest.approx(0.0)
 
     def test_reset_recomputes_derived_quantities(self, simulation):
-        import mujoco as mj
-
         simulation.reset()
         for _ in range(5):
             simulation.step()
