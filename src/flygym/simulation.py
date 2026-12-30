@@ -74,18 +74,14 @@ class Simulation:
     def reset(self) -> None:
         """Reset simulation, renderer, and recorder to the neutral keyframe.
 
-        !!! warning
-
-            `reset()` does not update derived kinematic quantities (`xpos`,
-            `xquat`, `site_xpos`, ...); it only restores state fields
-            (`qpos`, `qvel`, `act`, `ctrl`, `mocap`, `time`). Reading
-            derived quantities right after `reset()`, before calling `forward()` or
-            `step()`, does not reflect the reset state. This is consistent with the
-            behavior of MuJoCo's native `mj_resetData`/`mj_resetDataKeyframe`
-            functions.
+        Derived quantities (`xpos`, `xquat`, `site_xpos`, camera poses, ...) are
+        recomputed from the reset state, so getters and vision return up-to-date
+        values right after `reset()`.
         """
-        # Reset physics
+        # Reset physics. Unlike mj_resetDataKeyframe alone, also recompute derived
+        # quantities, so that e.g. eye cameras are posed correctly before any step.
         mj.mj_resetDataKeyframe(self.mj_model, self.mj_data, self._neutral_keyframe_id)
+        mj.mj_forward(self.mj_model, self.mj_data)
 
         # Reset renderers
         if self.renderer is not None:
@@ -110,8 +106,8 @@ class Simulation:
 
         Wraps MuJoCo's `mj_forward`: refreshes `xpos`, `xquat`, velocities, and other
         derived fields from `qpos`/`qvel` without advancing time. Call this after
-        writing state directly (e.g. after `reset`) so that subsequent getters return
-        up-to-date values.
+        writing state directly (e.g. into `mj_data`) so that subsequent getters
+        return up-to-date values. `reset()` calls it already.
         """
         mj.mj_forward(self.mj_model, self.mj_data)
 

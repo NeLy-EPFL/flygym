@@ -88,19 +88,14 @@ class GPUSimulation(Simulation):
     def reset(self) -> None:
         """Reset all parallel worlds to the neutral keyframe.
 
-        !!! warning
-
-            `reset()` does not update derived kinematic quantities (`xpos`,
-            `xquat`, `site_xpos`, ...); it only restores state fields
-            (`qpos`, `qvel`, `act`, `ctrl`, `mocap`, `time`). Reading
-            derived quantities right after `reset()`, before calling `forward()` or
-            `step()`, returns stale values from before the reset. This is consistent
-            with the behavior of MuJoCo Warp's native `reset_data()` function.
+        Derived quantities (`xpos`, `xquat`, `site_xpos`, ...) are recomputed from
+        the reset state, so getters return up-to-date values right after `reset()`.
         """
         super().reset()
         mjw.reset_data_keyframe(
             self.mjw_model, self.mjw_data, self._neutral_keyframe_id
         )
+        self.forward()
 
     def set_state(
         self,
@@ -457,8 +452,8 @@ class GPUSimulation(Simulation):
     @override
     def forward(self) -> None:
         """Recompute derived quantities for all parallel worlds on the GPU, without
-        integrating. Call this after writing state directly (e.g. via `set_state` or
-        `reset`) so that subsequent getters return up-to-date values.
+        integrating. Call this after writing state directly (e.g. via `set_state`) so
+        that subsequent getters return up-to-date values. `reset()` calls it already.
         """
         mjw.forward(self.mjw_model, self.mjw_data)
 
