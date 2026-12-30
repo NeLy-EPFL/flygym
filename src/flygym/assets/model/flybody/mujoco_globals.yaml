@@ -6,7 +6,7 @@ compiler:
   fusestatic: 'false'
 option:
   timestep: '0.0001'
-  # FlyGym uses mm for length wile TuragaLab/flybody uses cm. The following constants
+  # FlyGym uses mm for length while TuragaLab/flybody uses cm. The following constants
   # have been scaled accordingly.
   gravity: ['0', '0', '-9810']  # mm/s^2, from -981 cm/s^2 in flybody
   density: '1.28e-06'  # g/mm^3, from 0.00128 g/cm^3 in flybody
