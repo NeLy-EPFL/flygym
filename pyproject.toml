@@ -20,6 +20,7 @@ maintainers = [
 ]
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/*.txt"]
 dependencies = [
     "mujoco>=3.16,<3.17",
     "numpy>=2.0,<3.0",
@@ -52,7 +53,7 @@ dev = [
     "build>=1.0,<2.0",
     # Build backend; test_packaging.py builds with --no-isolation so it must be
     # installed in the env itself.
-    "setuptools>=68",
+    "setuptools>=77",
     "twine>=6.0,<7.0",
     # Documentation site — built with ProperDocs, a drop-in continuation of
     # MkDocs 1.x (the upstream MkDocs project is moving to a backwards-
@@ -106,7 +107,7 @@ documentation = "https://neuromechfly.org/"
 "Bug Tracker" = "https://github.com/NeLy-EPFL/flygym/issues"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]  # first version with `license-files`
 build-backend = "setuptools.build_meta"
 
 [tool.pytest.ini_options]
