@@ -270,7 +270,8 @@ def get_rgb_selected_worlds_and_cameras(
         worldids:
             Indices of the worlds to read RGB data for.
         camids:
-            Indices of the cameras to read RGB data for.
+            Indices of the cameras to read RGB data for, among the cameras that are
+            active in the render context.
         rgb_out:
             The output array to store the RGB data in, with shape
             (len(worldids), len(camids), height, width).

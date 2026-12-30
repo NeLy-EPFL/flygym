@@ -299,19 +299,17 @@ class WarpGPUBatchRenderer(_BaseWarpRenderer):
         self._render_mjw_data = mjw.put_data(
             self.mj_model, mj.MjData(self.mj_model), nworld=n_rendered_worlds
         )
-        self._enabled_cam_ids_gpu = wp.array(
-            [self._cameras_names2id[n] for n in self.enabled_cam_names], dtype=wp.int32
+        # MJWarp numbers the rendered cameras in the order of `cam_active`
+        cam_active = [self._cameras_names2id[n] for n in self.enabled_cam_names]
+        self._rendered_cam_ids_gpu = wp.array(
+            list(range(len(cam_active))), dtype=wp.int32
         )
-        cam_mask = [
-            self._cameras_id2name[cid] in self.enabled_cam_names
-            for cid in range(self.mj_model.ncam)
-        ]
 
         # Create batch rendering context
         self._rendering_context = mjw.create_render_context(
             mjm=self.mj_model,
             nworld=n_rendered_worlds,
-            cam_active=cam_mask,
+            cam_active=cam_active,
             cam_res=self.camera_res[::-1],  # MJWarp expects (W, H); we use (H, W)
             **kwargs,
         )
@@ -340,7 +338,7 @@ class WarpGPUBatchRenderer(_BaseWarpRenderer):
         get_rgb_selected_worlds_and_cameras(
             self._rendering_context,
             self._rendered_world_ids_gpu,
-            self._enabled_cam_ids_gpu,
+            self._rendered_cam_ids_gpu,
             rgb_out,
         )
         return rgb_out

@@ -13,9 +13,11 @@
 - The `rev2026` body has claws and pulvilli from flybody ([Vaxenburg et al., 2025](https://doi.org/10.1038/s41586-025-09029-4)) on each `*_tarsus5` segment. They are visual only (no mass, no contacts) and are stored in the new `BaseFly.bodyseg_to_mjcfvisualgeom`; `colorize()` covers them.
 - Added `NeuroMechFly(eye_map="zhao2025")`, a compound eye map with 857 ommatidia per eye placed along the optical axes measured by [Zhao et al. (2025)](https://doi.org/10.1038/s41586-025-09276-5), fitted to the `rev2026` eye. It is provided by the separate GPL-3.0 package `flygym-zhao2025-eyemap`, installed with the new optional dependency `pip install "flygym[zhao2025-eyemap]"`. The approach follows [#310](https://github.com/NeLy-EPFL/flygym/pull/310) (thanks @et22).
 - `Retina` accepts a separate map for the right eye (`ommatidia_id_map_right`, or the same key in the eye map file), and its pooling and visualization methods take an `eye` argument. It also takes `vision_config_path` and `eye_map_path` instead of reading the `wangchen2023` files by hard-coded path; without them, it still uses the `wangchen2023` files, which match the eye cameras of `FlyBody` and the musculoskeletal fly.
+- Added ray-traced vision, which casts rays from each ommatidium instead of averaging the pixels of one image per eye. Enable it with `fly.add_vision(render_method="raytrace")`, and set the number of rays and the acceptance angle with `rays_per_ommatidia` and `ommatidia_fwhm` (`Retina` takes the same arguments). It requires the `warp` extra. With `NeuroMechFly(eye_map="zhao2025")`, it uses the measured position and direction of every lens. With all other flies, it uses the position of the eye camera and viewing directions derived from the eye map. `get_raw_vision()` then renders its images with ray tracing too. `GPUSimulation` supports both for all parallel worlds. See the new tutorial _9. Vision_.
 - `convert_pose_axis_order()` takes a `fly_class` argument to convert poses of other fly models.
 
 ### Changes
+- `GPUSimulation.get_ommatidia_readouts()` and `GPUSimulation.get_raw_vision()` now raise a `NotImplementedError` with the default `render_method="camera"`. Previously, they silently returned what the fly sees in a CPU-side state that is not updated during GPU simulation.
 - `Simulation` builds the retina from the vision config and eye map of the fly it simulates, and pools each eye's image with that eye's map. It raises an error if flies in the same simulation need different retinas.
 - `download_all_assets()` also downloads the `rev2026` meshes.
 - The locomotion examples in `flygym_demo.complex_terrain` (tutorials 4a–4d and the NeuroMechFly Live game) and the GPU benchmark in `flygym_demo.benchmark` keep using the `wangchen2023` body, on which their preprogrammed steps, controller parameters and reference timings were obtained. `scripts/export_model_for_flexik.py` also keeps it. The interactive viewers (`scripts/launch_interactive_viewer.py` and the browser viewer) and the other tutorials use the `rev2026` body.
@@ -24,6 +26,7 @@
 - Allowed Pillow 13 (`pillow>=11,<14`).
 
 ### Bug fixes
+- Fixed `WarpGPUBatchRenderer` raising a `KeyError` when rendering only some of the cameras in the model, e.g. the tracking camera of a fly with vision.
 - Fixed `get_bodysegment_contact_forces` ignoring all but the last geom of multi-geom segments (FlyBody, musculoskeletal) (#294, #331).
 - Fixed FlyBody's air `density` and `viscosity` being left in cm units, which made the air 1000 times too dense and 10 times too viscous. FlyBody now falls and moves faster.
 - Fixed the fisheye correction of `Retina` folding pixels beyond its valid radius back onto mirrored copies of the raw image; these pixels are now out of bounds (black). With the `wangchen2023` eye cameras, all such pixels were already outside the raw image, so their outputs are unchanged.

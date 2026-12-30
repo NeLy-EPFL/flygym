@@ -19,6 +19,7 @@
     * [6. Muscle-based imitation learning](tutorials/6_muscle_imitation.md)
     * [7. Performance profiling](tutorials/7_performance_profiling.md)
     * [8. Recording and rendering trajectories](tutorials/8_recording_and_rendering_trajectories.ipynb)
+    * [9. Vision](tutorials/9_vision.ipynb)
 * [Video Tutorials](video_tutorials/index.md)
 * API Reference
     * [anatomy](api_reference/flygym/anatomy.md)
@@ -49,11 +50,14 @@
         * [pose_conversion](api_reference/flygym/utils/pose_conversion.md)
         * [profiling](api_reference/flygym/utils/profiling.md)
         * [video](api_reference/flygym/utils/video.md)
+    * vision
+        * [retina](api_reference/flygym/vision/retina.md)
     * warp
         * [recording](api_reference/flygym/warp/recording.md)
         * [rendering](api_reference/flygym/warp/rendering.md)
         * [simulation](api_reference/flygym/warp/simulation.md)
         * [utils](api_reference/flygym/warp/utils.md)
+        * [vision](api_reference/flygym/warp/vision.md)
 * [NeuroMechFly Game & Outreach](outreach.md)
 * [Changelog](changelog.md)
 * [Contributing to FlyGym](contributing.md)

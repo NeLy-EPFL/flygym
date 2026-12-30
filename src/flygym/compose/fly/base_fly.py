@@ -2,7 +2,7 @@ import warnings
 from os import PathLike
 from enum import Enum
 from fnmatch import filter as filter_with_wildcard
-from typing import Iterable, Any, override
+from typing import Iterable, Any, Literal, override
 
 import mujoco as mj
 import numpy as np
@@ -218,6 +218,7 @@ class BaseFly(BaseCompositionElement):
         self.sensorname_to_mjcfsensor = {}
         self.cameraname_to_mjcfcamera = {}
         self.eyecameraname_to_mjcfcamera = {}
+        self.retina_options = {}
 
         self.jointdof_to_neutralangle = {}
         self.jointdof_to_neutralaction_by_type = {ty: {} for ty in ActuatorType}
@@ -588,7 +589,33 @@ class BaseFly(BaseCompositionElement):
             )
         return self.leg_to_adhesionactuator
 
-    def add_vision(self, draw_sensor_markers: bool = False) -> None:
+    def add_vision(
+        self,
+        draw_sensor_markers: bool = False,
+        *,
+        render_method: Literal["camera", "raytrace"] = "camera",
+        rays_per_ommatidia: int = 64,
+        ommatidia_fwhm: float = 5.0,
+    ) -> None:
+        """Add a camera to each eye and set how the compound eyes are simulated.
+
+        Args:
+            draw_sensor_markers: If True, show a marker at each eye camera.
+            render_method: `"camera"` averages the pixels of an image rendered by
+                each eye camera. `"raytrace"` casts rays from each ommatidium. It
+                requires the `warp` extra, also works in `GPUSimulation`, and is the
+                most accurate with `NeuroMechFly(eye_map="zhao2025")`. See
+                `flygym.vision.retina.Retina`.
+            rays_per_ommatidia: Number of rays cast from each ommatidium. Only used
+                for `"raytrace"`.
+            ommatidia_fwhm: Acceptance angle (full width at half maximum) of the
+                ommatidia in degrees. Only used for `"raytrace"`.
+        """
+        self.retina_options = {
+            "render_method": render_method,
+            "rays_per_ommatidia": rays_per_ommatidia,
+            "ommatidia_fwhm": ommatidia_fwhm,
+        }
         with open(self.vision_config_path) as f:
             info = yaml.safe_load(f)
 

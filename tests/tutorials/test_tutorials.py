@@ -8,7 +8,7 @@ These tests are slow (each spins up a full simulation), so they carry the
 ``tutorial`` marker and can be skipped in one shot with ``pytest -m "not
 tutorial"``.
 
-Tutorials 3 and 8 additionally exercise the GPU-accelerated (warp) backend, so they
+Tutorials 3, 8 and 9 additionally exercise the GPU-accelerated (warp) backend, so they
 are also tagged ``warp`` and are excluded by ``-m "not warp"`` / when warp is absent.
 """
 
@@ -37,10 +37,13 @@ NOTEBOOKS = [
     pytest.param(
         "8_recording_and_rendering_trajectories.ipynb", marks=pytest.mark.warp
     ),
+    pytest.param("9_vision.ipynb", marks=pytest.mark.warp),
 ]
 
 
 @pytest.mark.tutorial
 @pytest.mark.parametrize("notebook_name", NOTEBOOKS)
 def test_tutorial_notebook(notebook_name, notebook_runner):
+    if notebook_name == "9_vision.ipynb":
+        pytest.importorskip("flygym_zhao2025_eyemap")
     notebook_runner(notebook_name)

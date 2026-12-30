@@ -17,6 +17,7 @@ from flygym.warp.rendering import (
     WarpCPURenderer,
     modify_world_for_batch_rendering,
 )
+from flygym.warp.vision import OmmatidiaRayTracer
 from flygym.warp.utils import (
     wp_scatter_indexed_cols_2d,
     wp_gather_indexed_cols_2d,
@@ -443,6 +444,64 @@ class GPUSimulation(Simulation):
             dim=(self.n_worlds, indices.size),
             inputs=[inputs, self.mjw_data.ctrl, indices],
         )
+
+    @override
+    def get_ommatidia_readouts(
+        self, fly_name: str
+    ) -> Float[wp.array, "n_worlds n_cameras n_ommatidia 2"]:
+        """Compute what each ommatidium sees, for all parallel worlds.
+
+        This is only available if the fly was set up with
+        `fly.add_vision(render_method="raytrace")`.
+
+        Args:
+            fly_name: Name of the fly to query.
+
+        Returns:
+            Warp array of shape ``(n_worlds, 2, n_ommatidia, 2)``. See
+            `Simulation.get_ommatidia_readouts` for the last three dimensions.
+        """
+        return self._get_ray_tracer(fly_name).render(self.mjw_data)
+
+    @override
+    def get_raw_vision(
+        self, fly_name: str
+    ) -> Float[wp.array, "n_worlds n_cameras height width"]:
+        """Render the fisheye-corrected images of the fly's eye cameras, for all
+        parallel worlds.
+
+        This is only available if the fly was set up with
+        `fly.add_vision(render_method="raytrace")`. It is much slower and needs much
+        more memory than `get_ommatidia_readouts`, which doesn't use these images.
+
+        Args:
+            fly_name: Name of the fly to query.
+
+        Returns:
+            Warp array of shape ``(n_worlds, 2, height, width)`` with elements of type
+            `vec3ub` (uint8 RGB). Its `numpy()` method returns an array of shape
+            ``(n_worlds, 2, height, width, 3)``.
+        """
+        return self._get_ray_tracer(fly_name).render_images(self.mjw_data)
+
+    @override
+    def _get_ray_tracer(self, fly_name: str) -> OmmatidiaRayTracer:
+        internal_eye_camera_ids = self._get_eye_camera_ids(fly_name)
+        self._init_retina(fly_name)
+        if self.retina.render_method != "raytrace":
+            raise NotImplementedError(
+                "GPUSimulation only supports ray-traced vision. Use "
+                "fly.add_vision(render_method='raytrace')."
+            )
+        if fly_name not in self._ray_tracers:
+            self._ray_tracers[fly_name] = OmmatidiaRayTracer(
+                self.mj_model,
+                self.retina,
+                internal_eye_camera_ids,
+                mjw_model=self.mjw_model,
+                n_worlds=self.n_worlds,
+            )
+        return self._ray_tracers[fly_name]
 
     @override
     def step(self) -> None:

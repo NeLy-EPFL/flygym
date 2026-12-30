@@ -65,7 +65,8 @@ class Simulation:
 
         self.eye_renderer = None
         self.retina = None
-        self._retina_files = None
+        self._retina_settings = None
+        self._ray_tracers = {}
 
         # For performance profiling
         self._curr_step = 0
@@ -484,6 +485,8 @@ class Simulation:
     def get_raw_vision(self, fly_name: str) -> Float[np.ndarray, "2 height width 3"]:
         """Render the fly's eye cameras and return fisheye-corrected frames.
 
+        This uses the method chosen with `fly.add_vision(render_method=...)`.
+
         Certain body parts are invisible to the eye cameras to avoid self-occlusion, as
         configured in the vision config of the fly (e.g. `vision.yaml` in the asset
         folder of the NeuroMechFly body version). These geoms are
@@ -498,6 +501,11 @@ class Simulation:
             fly's two eyes. The first dimension corresponds to the left and right eye,
             in that order.
         """
+        self._init_retina(fly_name)
+        if self.retina.render_method == "raytrace":
+            ray_tracer = self._get_ray_tracer(fly_name)
+            return ray_tracer.render_images(self.mj_data).numpy()[0]
+
         uncorrected_frames = self._render_eye_frames(fly_name)
         corrected_frames = [
             self.retina.correct_fisheye(frame) for frame in uncorrected_frames
@@ -506,15 +514,8 @@ class Simulation:
 
     def _render_eye_frames(self, fly_name: str) -> list[np.ndarray]:
         """Render the fly's eye cameras without fisheye correction."""
-        try:
-            internal_eye_camera_ids = self._intern_eye_camera_ids_by_fly[fly_name]
-        except KeyError:
-            raise ValueError(
-                f"Fly '{fly_name}' does not have any eye cameras defined. "
-                "Make sure to call fly.add_vision() when constructing the fly."
-            )
-
         # Lazy-construct Retina and eye renderer only if user queries visual input
+        internal_eye_camera_ids = self._get_eye_camera_ids(fly_name)
         self._init_retina(fly_name)
 
         if self.eye_renderer is None:
@@ -539,33 +540,54 @@ class Simulation:
             frames.append(self.eye_renderer.render())
         return frames
 
-    def _init_retina(self, fly_name: str) -> None:
-        """Build the retina from the vision config and eye map of the fly, unless it
-        exists already. All flies share one retina, so they must use the same files.
-        Flies without these files (e.g. `MusculoskeletalFly`) use the defaults of
-        `Retina`."""
-        fly = self.world.fly_lookup[fly_name]
-        retina_files = (
-            getattr(fly, "vision_config_path", None),
-            getattr(fly, "eye_map_path", None),
-        )
-        if self.retina is None:
-            self.retina = Retina(
-                vision_config_path=retina_files[0], eye_map_path=retina_files[1]
-            )
-            self._retina_files = retina_files
-        elif retina_files != self._retina_files:
+    def _get_eye_camera_ids(self, fly_name: str) -> np.ndarray:
+        """Return the internal IDs of the fly's left and right eye cameras."""
+        try:
+            return self._intern_eye_camera_ids_by_fly[fly_name]
+        except KeyError:
             raise ValueError(
-                f"Fly '{fly_name}' uses a different vision config or eye map "
-                f"({retina_files}) than the retina of this simulation "
-                f"({self._retina_files}). Flies with different retinas in the same "
+                f"Fly '{fly_name}' does not have any eye cameras defined. "
+                "Make sure to call fly.add_vision() when constructing the fly."
+            )
+
+    def _init_retina(self, fly_name: str) -> None:
+        """Build the retina from the vision config, eye map and vision options of the
+        fly, unless it exists already. All flies share one retina, so they must use the
+        same settings. Flies without these settings (e.g. `MusculoskeletalFly`) use the
+        defaults of `Retina`."""
+        self._get_eye_camera_ids(fly_name)  # raises an error if the fly has no vision
+        fly = self.world.fly_lookup[fly_name]
+        settings = {
+            "vision_config_path": getattr(fly, "vision_config_path", None),
+            "eye_map_path": getattr(fly, "eye_map_path", None),
+            **getattr(fly, "retina_options", {}),
+        }
+        if self.retina is None:
+            self.retina = Retina(**settings)
+            self._retina_settings = settings
+        elif settings != self._retina_settings:
+            raise ValueError(
+                f"Fly '{fly_name}' uses a different vision config, eye map or vision "
+                f"options ({settings}) than the retina of this simulation "
+                f"({self._retina_settings}). Flies with different retinas in the same "
                 "simulation are not supported."
             )
+
+    def _get_ray_tracer(self, fly_name: str) -> "OmmatidiaRayTracer":  # noqa: F821
+        """Return the ray tracer of the fly, which is created when first needed."""
+        if fly_name not in self._ray_tracers:
+            self._ray_tracers[fly_name] = _make_ray_tracer(
+                self.mj_model, self.retina, self._get_eye_camera_ids(fly_name)
+            )
+        return self._ray_tracers[fly_name]
 
     def get_ommatidia_readouts(
         self, fly_name: str
     ) -> Float[np.ndarray, "n_cameras n_ommatidia 2"]:
-        """Convert the rendered eye frames into ommatidia readouts.
+        """Compute what each ommatidium sees.
+
+        This uses the method chosen with `fly.add_vision(render_method=...)`. See
+        `flygym.vision.retina.Retina`.
 
         Args:
             fly_name: Name of the fly to query.
@@ -579,6 +601,10 @@ class Simulation:
             For example, if `readouts[0, 5, 0]` is 0, it means that the 5th ommatidium
             is of pale type, and the user should look at `readouts[0, 5, 1]` instead.
         """
+        self._init_retina(fly_name)
+        if self.retina.render_method == "raytrace":
+            return self._get_ray_tracer(fly_name).render(self.mj_data).numpy()[0]
+
         # Fisheye correction and ommatidia pooling are fused into a single pass
         uncorrected_frames = self._render_eye_frames(fly_name)
         ommatidia_readouts = [
@@ -907,6 +933,7 @@ class Simulation:
         # Clear references to help GC and make close idempotent
         self.renderer = None
         self.eye_renderer = None
+        self._ray_tracers = {}
         # Don't destruct self.retina and self.eye_renderer_scene_option: they can be
         # reused and retina init requires some IO ops.
 
@@ -919,6 +946,19 @@ class Simulation:
     def fly_lookup(self) -> dict[str, BaseFly]:
         """Return the fly lookup dictionary from the world."""
         return self.world.fly_lookup
+
+
+def _make_ray_tracer(*args: Any) -> "OmmatidiaRayTracer":  # noqa: F821
+    """Create an `OmmatidiaRayTracer`. MuJoCo Warp is an optional dependency, so it is
+    only imported here."""
+    try:
+        from flygym.warp.vision import OmmatidiaRayTracer
+    except ImportError as e:
+        raise ImportError(
+            "render_method='raytrace' requires MuJoCo Warp. Install it with "
+            '`pip install "flygym[warp]"` (even if you do not have a GPU).'
+        ) from e
+    return OmmatidiaRayTracer(*args)
 
 
 def _get_local_body_pose(body: mj.MjsBody) -> tuple[np.ndarray, np.ndarray]:

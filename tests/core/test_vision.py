@@ -64,6 +64,51 @@ class TestRetinaConstruction:
         r = Retina()
         assert r is not None
 
+    @pytest.mark.parametrize(
+        "kwargs, match",
+        [
+            ({"render_method": "raster"}, "render_method"),
+            ({"rays_per_ommatidia": 0}, "rays_per_ommatidia"),
+            ({"ommatidia_fwhm": 0}, "ommatidia_fwhm"),
+            # The outermost ommatidia end up beyond the horizon of the camera
+            ({"render_method": "raytrace", "distortion_coefficient": 20}, "outside"),
+        ],
+    )
+    def test_rejects_invalid_render_settings(self, kwargs, match):
+        with pytest.raises(ValueError, match=match):
+            Retina(**kwargs)
+
+    @pytest.mark.parametrize("body_version", ["wangchen2023", "rev2026"])
+    def test_estimated_optical_axes_match_fisheye_correction(self, body_version):
+        """Without measured axes, each ommatidium looks where its pixels come from."""
+        spec = BODY_VERSIONS[body_version]
+        retina = Retina(
+            vision_config_path=spec.vision_config_path,
+            eye_map_path=spec.eye_map_path,
+            render_method="raytrace",
+            rays_per_ommatidia=1,
+        )
+        with open(spec.vision_config_path) as f:
+            half_height = np.tan(np.radians(yaml.safe_load(f)["fovy_per_eye"] / 2))
+        origins, directions = retina.get_rays("left")
+        assert (origins == 0).all()
+        x, y, z = directions[0].T
+
+        # Pixel of the raw image in which each optical axis ends up
+        scale = retina.nrows / 2 / half_height
+        cols = (retina.ncols / 2 + scale * x / -z).astype(int)
+        rows = (retina.nrows / 2 - scale * y / -z).astype(int)
+        for ommatidium in range(retina.num_ommatidia_per_eye):
+            image = np.zeros((retina.nrows, retina.ncols, 3), dtype=np.uint8)
+            row, col = rows[ommatidium], cols[ommatidium]
+            image[max(row - 1, 0) : row + 2, max(col - 1, 0) : col + 2] = 255
+            readouts = retina.fisheye_image_to_hex_pxls(image).max(axis=1)
+            assert readouts.argmax() == ommatidium
+
+    def test_rays_require_raytrace(self):
+        with pytest.raises(ValueError, match="raytrace"):
+            Retina().get_rays("left")
+
     def test_default_dimensions_match_config(self, retina_default_vision_config):
         r = Retina()
         assert r.nrows == retina_default_vision_config["raw_img_height_px"]
@@ -481,7 +526,8 @@ class TestSimulationGetRawVision:
 
     def test_retina_uses_files_of_fly(self, simulation_with_vision, fly_with_vision):
         simulation_with_vision.get_raw_vision(fly_with_vision.name)
-        assert simulation_with_vision._retina_files == (
+        settings = simulation_with_vision._retina_settings
+        assert (settings["vision_config_path"], settings["eye_map_path"]) == (
             fly_with_vision.vision_config_path,
             fly_with_vision.eye_map_path,
         )

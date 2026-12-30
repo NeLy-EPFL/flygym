@@ -1,6 +1,8 @@
+from collections.abc import Mapping
 from os import PathLike
-from typing import Literal, Optional
+from typing import Literal, Optional, get_args
 
+import mujoco as mj
 import numpy as np
 import numba as nb
 import yaml
@@ -8,6 +10,7 @@ import yaml
 from flygym.compose.fly.neuromechfly import BODY_VERSIONS
 
 Eye = Literal["left", "right"]
+RenderMethod = Literal["camera", "raytrace"]
 
 
 class Retina:
@@ -17,6 +20,25 @@ class Retina:
     The image dimensions and fisheye parameters (``nrows``, ``ncols``,
     ``zoom``, ``distortion_coefficient``) must not be modified after
     construction.
+
+    There are two ways to compute what each ommatidium sees, chosen with
+    ``render_method``:
+
+    - ``"camera"``: render one image per eye, correct its perspective with a
+      fisheye effect, and average the pixels that belong to each ommatidium.
+    - ``"raytrace"``: cast rays into the scene from each ommatidium, spread
+      around its optical axis with a Gaussian acceptance function, and
+      average their colors. This requires the ``warp`` extra
+      (``pip install "flygym[warp]"``) and also works in ``GPUSimulation``.
+
+    If the eye map has measured lens positions and optical axes
+    (``NeuroMechFly(eye_map="zhao2025")``), the rays use them. Otherwise, all
+    rays start from the eye camera, and the optical axis of each ommatidium is
+    the mean direction of the pixels that belong to it with ``"camera"``.
+
+    This class only prepares the rays (see ``get_rays``).
+    ``Simulation.get_ommatidia_readouts`` casts them.
+    ``Simulation.get_raw_vision`` renders its images with the same method.
 
     Attributes
     ----------
@@ -48,6 +70,15 @@ class Retina:
     ncols : int
         The number of columns in the raw image rendered by the MuJoCo
         camera.
+    render_method : str
+        How ommatidia readings are computed, ``"camera"`` or ``"raytrace"``.
+    rays_per_ommatidia : int
+        Number of rays cast from each ommatidium.
+    ommatidia_fwhm : float
+        Full width at half maximum of each ommatidium's acceptance function,
+        in degrees.
+    fovy : float
+        Vertical field of view of the eye cameras in degrees.
 
     Parameters
     ----------
@@ -94,6 +125,22 @@ class Retina:
         which provides the defaults of the ommatidia maps and
         ``pale_type_mask``. By default, the one of the ``"wangchen2023"``
         NeuroMechFly body version (see ``vision_config_path``).
+    render_method : str
+        How to compute ommatidia readings, ``"camera"`` (default) or
+        ``"raytrace"`` (see above).
+    rays_per_ommatidia : int
+        Number of rays cast from each ommatidium. More rays give a more
+        accurate average, at a proportional cost. Only used if
+        ``render_method`` is ``"raytrace"``.
+    ommatidia_fwhm : float
+        Acceptance angle of the ommatidia: the full width at half maximum of
+        the Gaussian that the rays follow, in degrees. Larger values give a
+        blurrier image. Only used if ``render_method`` is ``"raytrace"``: with
+        ``"camera"``, the eye map determines what each ommatidium sees.
+    fovy : float, optional
+        Vertical field of view of the eye cameras in degrees. By default, the
+        value indicated in the configuration file is used. Only used if
+        ``render_method`` is ``"raytrace"``.
     """
 
     def __init__(
@@ -108,7 +155,24 @@ class Retina:
         ommatidia_id_map_right: Optional[np.ndarray] = None,
         vision_config_path: Optional[PathLike] = None,
         eye_map_path: Optional[PathLike] = None,
+        render_method: RenderMethod = "camera",
+        rays_per_ommatidia: int = 64,
+        ommatidia_fwhm: float = 5.0,
+        fovy: Optional[float] = None,
     ) -> None:
+        if render_method not in get_args(RenderMethod):
+            raise ValueError(
+                f"Invalid render_method {render_method!r}. Must be one of "
+                f"{get_args(RenderMethod)}."
+            )
+        if rays_per_ommatidia < 1:
+            raise ValueError("rays_per_ommatidia must be at least 1.")
+        if ommatidia_fwhm <= 0:
+            raise ValueError("ommatidia_fwhm must be positive.")
+        self.render_method = render_method
+        self.rays_per_ommatidia = rays_per_ommatidia
+        self.ommatidia_fwhm = ommatidia_fwhm
+
         if vision_config_path is None or eye_map_path is None:
             # These match the eye cameras of FlyBody and the musculoskeletal fly.
             # NeuroMechFly passes the files of its own body version.
@@ -120,8 +184,11 @@ class Retina:
         with open(vision_config_path, "r") as f:
             vision_config = yaml.safe_load(f)
 
+        self._lenses = None
         with np.load(eye_map_path) as eye_map:
             if ommatidia_id_map is None:
+                if render_method == "raytrace" and "l_eye/lens" in eye_map:
+                    self._lenses = _load_lenses(eye_map, vision_config)
                 ommatidia_id_map = eye_map["ommatidia_id_map"]
                 if ommatidia_id_map_right is None:
                     ommatidia_id_map_right = eye_map.get("ommatidia_id_map_right")
@@ -159,10 +226,19 @@ class Retina:
         self.nrows = nrows
         self.ncols = ncols
 
+        self.fovy = vision_config["fovy_per_eye"] if fovy is None else fovy
+
         # For each fisheye-corrected pixel, the flat index of its source pixel
         self._fisheye_lookup = self._make_fisheye_lookup(
             nrows, ncols, zoom, distortion_coefficient
         )
+
+        if render_method == "raytrace" and self._lenses is None:
+            lens_positions = np.zeros((self.num_ommatidia_per_eye, 3))
+            self._lenses = {
+                eye: (lens_positions, self._estimate_optical_axes(eye))
+                for eye in get_args(Eye)
+            }
 
     def get_ommatidia_id_map(self, eye: Eye = "left") -> np.ndarray:
         """Return the ommatidia ID map of the given eye."""
@@ -176,6 +252,79 @@ class Retina:
         if eye == "right":
             return self.ommatidia_id_map_right, self.num_pixels_per_ommatidia_right
         raise ValueError(f"eye must be 'left' or 'right', got {eye!r}.")
+
+    def get_rays(self, eye: Eye = "left") -> tuple[np.ndarray, np.ndarray]:
+        """Return the rays to cast from the ommatidia of the given eye, in the
+        frame of its eye camera (x right, y up, looking along -z).
+
+        All ommatidia use the same pattern of rays around their optical axis: a
+        spiral whose density follows the Gaussian acceptance function. The rays
+        therefore count equally, and stay the same from frame to frame.
+
+        Parameters
+        ----------
+        eye : str
+            ``"left"`` or ``"right"``.
+
+        Returns
+        -------
+        origins : np.ndarray
+            Lens positions in mm, of shape (N, 3) for N ommatidia. They are all
+            zero if the eye map has no measured lens positions.
+        directions : np.ndarray
+            Unit vectors of shape (rays_per_ommatidia, N, 3).
+        """
+        if self.render_method != "raytrace":
+            raise ValueError("Rays are only defined if render_method is 'raytrace'.")
+        if eye not in self._lenses:
+            raise ValueError(f"eye must be 'left' or 'right', got {eye!r}.")
+        lens_positions, optical_axes = self._lenses[eye]
+        return lens_positions, _spread_rays_around_axes(
+            optical_axes, self.rays_per_ommatidia, self.ommatidia_fwhm
+        )
+
+    def get_image_rays(self) -> tuple[np.ndarray, np.ndarray]:
+        """Return the direction in which the eye camera sees each pixel of the
+        fisheye-corrected image, in the frame of the camera (see ``get_rays``).
+
+        Returns
+        -------
+        directions : np.ndarray
+            Unit vectors of shape (nrows, ncols, 3).
+        is_visible : np.ndarray
+            Boolean array of shape (nrows, ncols). Pixels that lie outside the
+            field of view of the camera are False. Their directions are
+            meaningless.
+        """
+        # The formula must match `_correct_fisheye`
+        rows, cols = np.indices((self.nrows, self.ncols))
+        dst_row_norm = (2 * rows - self.nrows) / self.nrows / self.zoom
+        dst_col_norm = (2 * cols - self.ncols) / self.ncols / self.zoom
+        dst_radius_norm_sq = dst_row_norm**2 + dst_col_norm**2
+        is_visible = self._fisheye_lookup.reshape(self.nrows, self.ncols) != -1
+        denom = 1 - self.distortion_coefficient * dst_radius_norm_sq + 1e-6
+        denom[~is_visible] = 1
+
+        half_height = np.tan(np.radians(self.fovy / 2))
+        half_width = half_height * self.ncols / self.nrows
+        x = dst_col_norm / denom * half_width
+        y = -dst_row_norm / denom * half_height
+        directions = np.stack([x, y, -np.ones_like(x)], axis=-1)
+        directions /= np.linalg.norm(directions, axis=-1, keepdims=True)
+        return directions, is_visible
+
+    def _estimate_optical_axes(self, eye: Eye) -> np.ndarray:
+        """Compute the mean viewing direction of the pixels of each ommatidium, in the
+        frame of the eye camera."""
+        directions, is_visible = self.get_image_rays()
+        ommatidia_ids = self.get_ommatidia_id_map(eye) - 1
+        is_used = is_visible & (ommatidia_ids >= 0)
+        axes = np.zeros((self.num_ommatidia_per_eye, 3))
+        np.add.at(axes, ommatidia_ids[is_used], directions[is_used])
+        lengths = np.linalg.norm(axes, axis=1, keepdims=True)
+        if (lengths == 0).any():
+            raise ValueError("Some ommatidia lie outside the image of the eye camera.")
+        return axes / lengths
 
     def raw_image_to_hex_pxls(
         self, raw_img: np.ndarray, eye: Eye = "left"
@@ -442,3 +591,61 @@ class Retina:
 def _count_pixels_per_ommatidium(ommatidia_id_map: np.ndarray) -> np.ndarray:
     """Number of pixels of each ommatidium (IDs from 1) in an ommatidia ID map."""
     return np.unique(ommatidia_id_map, return_counts=True)[1][1:]
+
+
+def _load_lenses(
+    eye_map: Mapping[str, np.ndarray], vision_config: dict
+) -> dict[Eye, tuple[np.ndarray, np.ndarray]]:
+    """Load the lens positions and optical axes of both eyes from an eye map, and
+    convert them from the frame of the eye body to that of the eye camera."""
+    lenses = {}
+    for eye, prefix in (("left", "l_eye"), ("right", "r_eye")):
+        camera = vision_config["sensors"][f"{prefix}_cam"]
+        camera_quat, camera_rotation = np.zeros(4), np.zeros(9)
+        # "XYZ" is the `eulerseq` in the `mujoco_globals.yaml` of the body model
+        mj.mju_euler2Quat(camera_quat, camera["orientation"], "XYZ")
+        mj.mju_quat2Mat(camera_rotation, camera_quat)
+        camera_rotation = camera_rotation.reshape(3, 3)
+        axes = eye_map[f"{prefix}/axis"]
+        lenses[eye] = (
+            (eye_map[f"{prefix}/lens"] - camera["rel_pos"]) @ camera_rotation,
+            axes / np.linalg.norm(axes, axis=1, keepdims=True) @ camera_rotation,
+        )
+    return lenses
+
+
+def _spread_rays_around_axes(axes: np.ndarray, n_rays: int, fwhm: float) -> np.ndarray:
+    """Spread rays around each axis with a 2D Gaussian density.
+
+    The rays form a sunflower (golden angle) spiral, which covers all directions
+    evenly. The angle of ray i from the axis is the (i + 0.5) / n_rays quantile of the
+    2D Gaussian. A single ray goes along the axis.
+
+    Args:
+        axes: Unit vectors of shape (n_axes, 3).
+        n_rays: Number of rays per axis.
+        fwhm: Full width at half maximum of the Gaussian, in degrees.
+
+    Returns:
+        Unit vectors of shape (n_rays, n_axes, 3).
+    """
+    if n_rays == 1:
+        return axes[None]
+    sigma = np.radians(fwhm) / np.sqrt(8 * np.log(2))
+    ray_ids = np.arange(n_rays)
+    off_axis_angles = sigma * np.sqrt(-2 * np.log(1 - (ray_ids + 0.5) / n_rays))
+    golden_angle = np.pi * (3 - np.sqrt(5))
+    spiral_angles = ray_ids * golden_angle
+
+    # Two unit vectors perpendicular to each axis and to each other. Start from the
+    # coordinate axis that is the most perpendicular to it.
+    helpers = np.eye(3)[np.argmin(np.abs(axes), axis=1)]
+    u = np.cross(axes, helpers)
+    u /= np.linalg.norm(u, axis=1, keepdims=True)
+    v = np.cross(axes, u)
+
+    off_axis_angles = off_axis_angles[:, None, None]
+    spiral_angles = spiral_angles[:, None, None]
+    return np.cos(off_axis_angles) * axes + np.sin(off_axis_angles) * (
+        np.cos(spiral_angles) * u + np.sin(spiral_angles) * v
+    )
