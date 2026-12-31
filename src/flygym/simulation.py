@@ -542,9 +542,21 @@ class Simulation:
 
     def _init_retina(self, fly_name: str) -> None:
         """Build the retina from the vision config, eye map and vision options of the
-        fly, unless it exists already. All flies share one retina, so they must use the
-        same settings. Flies without these settings (e.g. `MusculoskeletalFly`) use the
-        defaults of `Retina`."""
+        fly, unless it exists already.
+
+        The `Retina` object only holds settings, such as the ommatidia maps of both eyes
+        and the render method. It does not hold what a fly sees. The simulation
+        therefore needs only one, which it uses to compute separate readouts for each
+        fly.
+
+        Flies with different retina settings (vision config, eye map, or arguments to
+        `add_vision`) in the same simulation are not supported (this only concerns whose
+        vision is queried).
+
+        Raises:
+            ValueError: If the fly has no eye cameras, or if its settings differ from
+                those of the existing retina.
+        """
         if fly_name not in self._intern_eye_camera_ids_by_fly:
             raise ValueError(
                 f"Fly '{fly_name}' does not have any eye cameras defined. "
@@ -561,10 +573,9 @@ class Simulation:
             self._retina_settings = settings
         elif settings != self._retina_settings:
             raise ValueError(
-                f"Fly '{fly_name}' uses a different vision config, eye map or vision "
-                f"options ({settings}) than the retina of this simulation "
-                f"({self._retina_settings}). Flies with different retinas in the same "
-                "simulation are not supported."
+                f"Fly '{fly_name}' has different retina settings than another fly in "
+                "this simulation, which is not supported. Use the same vision config, "
+                "eye map and `add_vision` arguments for all flies with vision."
             )
 
     def _get_ray_tracer(self, fly_name: str, **kwargs: Any) -> "EyeRayTracer":

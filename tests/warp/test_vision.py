@@ -239,7 +239,7 @@ def test_flies_with_different_options_raise():
     sim = Simulation(world)
     sim.reset()
     sim.get_ommatidia_readouts("a")
-    with pytest.raises(ValueError, match="different"):
+    with pytest.raises(ValueError, match="different retina settings"):
         sim.get_ommatidia_readouts("b")
 
 

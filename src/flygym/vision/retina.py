@@ -27,8 +27,8 @@ class Retina:
     - ``"camera"``: render one image per eye, correct its perspective with a
       fisheye effect, and average the pixels that belong to each ommatidium.
     - ``"raytrace"``: cast rays into the scene from each ommatidium, spread
-      around its optical axis with a Gaussian acceptance function, and
-      average their colors. This requires the ``warp`` extra
+      around its optical axis with a Gaussian receptive field, and average their
+      colors. This requires the ``warp`` extra
       (``pip install "flygym[warp]"``) and also works in ``GPUSimulation``.
 
     If the eye map has measured lens positions and optical axes
@@ -73,8 +73,8 @@ class Retina:
     rays_per_ommatidia : int
         Number of rays cast from each ommatidium.
     ommatidia_fwhm : float
-        Full width at half maximum of each ommatidium's acceptance function,
-        in degrees.
+        Width of the field of view of each ommatidium in degrees, given as the
+        Full Width at Half Maximum (FWHM) of its sensitivity.
 
     Parameters
     ----------
@@ -129,10 +129,12 @@ class Retina:
         accurate average, at a proportional cost. Only used if
         ``render_method`` is ``"raytrace"``.
     ommatidia_fwhm : float
-        Acceptance angle of the ommatidia: the full width at half maximum of
-        the Gaussian that the rays follow, in degrees. Larger values give a
-        blurrier image. Only used if ``render_method`` is ``"raytrace"``: with
-        ``"camera"``, the eye map determines what each ommatidium sees.
+        Width of the field of view of each ommatidium, in degrees. An
+        ommatidium is most sensitive to light along its optical axis, and its
+        sensitivity falls off with the angle from it as a Gaussian. This is the
+        FWHM of that Gaussian. Larger values give a blurrier image. Only used if
+        ``render_method`` is ``"raytrace"``: with ``"camera"``, the eye map
+        determines what each ommatidium sees.
     """
 
     def __init__(
@@ -249,8 +251,9 @@ class Retina:
         frame of its eye camera (x right, y up, looking along -z).
 
         All ommatidia use the same pattern of rays around their optical axis: a
-        spiral whose density follows the Gaussian acceptance function. The rays
-        therefore count equally, and stay the same from frame to frame.
+        spiral whose density follows the Gaussian sensitivity of the ommatidium
+        (see ``ommatidia_fwhm``). The rays therefore count equally, and stay the
+        same from frame to frame.
 
         Parameters
         ----------
@@ -270,13 +273,22 @@ class Retina:
         if eye not in self._lenses:
             raise ValueError(f"eye must be 'left' or 'right', got {eye!r}.")
         lens_positions, optical_axes = self._lenses[eye]
-        return lens_positions, _spread_rays_around_axes(
+        ray_directions = _spread_rays_around_axes(
             optical_axes, self.rays_per_ommatidia, self.ommatidia_fwhm
         )
+        return lens_positions, ray_directions
 
     def get_image_rays(self) -> tuple[np.ndarray, np.ndarray]:
-        """Return the direction in which the eye camera sees each pixel of the
-        fisheye-corrected image, in the frame of the camera (see ``get_rays``).
+        """Return the rays that render the fisheye-corrected image of an eye
+        camera, in the frame of the camera (see ``get_rays``).
+
+        These rays are dense: there is one for every pixel, whereas ``get_rays``
+        only returns a few for each ommatidium. ``Simulation.get_raw_vision``
+        casts them if ``render_method`` is ``"raytrace"``. This replaces
+        rendering a normal camera image and then correcting it with
+        ``correct_fisheye``, because the rays already point in the corrected
+        directions. They are the same for both eyes and all start from the
+        camera.
 
         Returns
         -------
@@ -613,7 +625,7 @@ def _spread_rays_around_axes(axes: np.ndarray, n_rays: int, fwhm: float) -> np.n
     Args:
         axes: Unit vectors of shape (n_axes, 3).
         n_rays: Number of rays per axis.
-        fwhm: Full width at half maximum of the Gaussian, in degrees.
+        fwhm: Full Width at Half Maximum (FWHM) of the Gaussian, in degrees.
 
     Returns:
         Unit vectors of shape (n_rays, n_axes, 3).

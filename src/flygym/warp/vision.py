@@ -113,10 +113,10 @@ class EyeRayTracer:
         self._eye_camera_ids = [int(cam_id) for cam_id in eye_camera_ids]
         self._mj_model = mj_model
         self._mjw_model = mjw_model or _put_model_for_rendering(mj_model)
-        self._uploaded_data = None
+        self._copied_mjw_data = None
         self._pale_type_mask = wp.array(retina.pale_type_mask, dtype=wp.int32)
 
-        # One "image" per eye, with one column per ommatidium and one row per ray
+        # One row per ray and one column per ommatidium (see `_create_context`)
         left, right = retina.get_rays("left"), retina.get_rays("right")
         self._ommatidia_context = self._create_context(
             origins=np.stack([left[0], right[0]])[:, None],
@@ -128,19 +128,32 @@ class EyeRayTracer:
     def _create_context(
         self, origins: np.ndarray, directions: np.ndarray
     ) -> mjw.RenderContext:
-        """Create a renderer that casts the given rays, in the frames of the two eye
-        cameras. `directions` has shape (2, height, width, 3), and `origins` must be
-        broadcastable to it.
+        """Create a MuJoCo Warp renderer that casts the given rays.
 
-        This replaces the rays of a normal MuJoCo Warp renderer, which relies on its
-        internals (see `test_raytrace_*` in tests/warp/test_vision.py).
+        This is a hack. MuJoCo Warp's renderer is meant to render camera images, for
+        which it casts one ray per pixel. We therefore create a renderer for two cameras
+        whose images have as many pixels as we have rays, and then overwrite its rays
+        with ours. MuJoCo Warp still moves the rays with the cameras, finds what they
+        hit, and computes the colors.
+        
+        When rendering ommatidia readings, each "row" is a ray number and each "column"
+        is an ommatidium. Neighboring "pixels" are not neighbors in space.
+
+        This relies on internals of MuJoCo Warp that may change without notice. The
+        `test_raytrace_*` tests in tests/warp/test_vision.py check that it works.
+
+        Args:
+            origins: Start of each ray in the frame of its eye camera, in mm. Must be
+                broadcastable to the shape of `directions`.
+            directions: Unit vectors in the frame of the eye camera, of shape
+                (2, n_rows, n_cols, 3) for the left and right eyes.
         """
-        _, height, width, _ = directions.shape
+        _, n_rows, n_cols, _ = directions.shape
         context = mjw.create_render_context(
             self._mj_model,
             nworld=self.n_worlds,
             cam_active=self._eye_camera_ids,
-            cam_res=(width, height),
+            cam_res=(n_cols, n_rows),
             render_rgb=True,
             render_depth=False,
             render_seg=False,
@@ -159,7 +172,7 @@ class EyeRayTracer:
         self, data: mj.MjData | mjw.Data, context: mjw.RenderContext
     ) -> None:
         if isinstance(data, mj.MjData):
-            data = self._upload_poses(data)
+            data = self._copy_mjw_data(data)
         mjw.refit_bvh(self._mjw_model, data, context)
         mjw.render(self._mjw_model, data, context)
 
@@ -223,12 +236,12 @@ class EyeRayTracer:
         )
         return images
 
-    def _upload_poses(self, mj_data: mj.MjData) -> mjw.Data:
+    def _copy_mjw_data(self, mj_data: mj.MjData) -> mjw.Data:
         """Copy everything that the renderer needs from `mj_data` to Warp."""
         if self.n_worlds != 1:
             raise ValueError("A MuJoCo MjData can only be rendered if n_worlds is 1.")
-        if self._uploaded_data is None:
-            self._uploaded_data = mjw.make_data(self._mj_model)
+        if self._copied_mjw_data is None:
+            self._copied_mjw_data = mjw.make_data(self._mj_model)
         for name in (
             "geom_xpos",
             "geom_xmat",
@@ -238,10 +251,10 @@ class EyeRayTracer:
             "light_xdir",
             "flexvert_xpos",
         ):
-            dst = getattr(self._uploaded_data, name)
+            dst = getattr(self._copied_mjw_data, name)
             src = getattr(mj_data, name)
             dst.assign(wp.array(src, dtype=dst.dtype, shape=dst.shape))
-        return self._uploaded_data
+        return self._copied_mjw_data
 
 
 def _put_model_for_rendering(mj_model: mj.MjModel) -> mjw.Model:

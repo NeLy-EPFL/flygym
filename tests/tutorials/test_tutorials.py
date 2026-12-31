@@ -10,6 +10,7 @@ tutorial"``.
 
 Tutorials 3, 8 and 9 additionally exercise the GPU-accelerated (warp) backend, so they
 are also tagged ``warp`` and are excluded by ``-m "not warp"`` / when warp is absent.
+Tutorial 9 also requires the ``zhao2025-eyemap`` extra.
 """
 
 import os
@@ -44,6 +45,4 @@ NOTEBOOKS = [
 @pytest.mark.tutorial
 @pytest.mark.parametrize("notebook_name", NOTEBOOKS)
 def test_tutorial_notebook(notebook_name, notebook_runner):
-    if notebook_name == "9_vision.ipynb":
-        pytest.importorskip("flygym_zhao2025_eyemap")
     notebook_runner(notebook_name)

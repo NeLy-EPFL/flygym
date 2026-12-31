@@ -599,6 +599,10 @@ class BaseFly(BaseCompositionElement):
     ) -> None:
         """Add a camera to each eye and set how the compound eyes are simulated.
 
+        All flies whose vision is used in the same simulation must have the same retina
+        settings: the same vision config, eye map, `render_method`, `rays_per_ommatidia`
+        and `ommatidia_fwhm`. Otherwise, the simulation raises a `ValueError`.
+
         Args:
             draw_sensor_markers: If True, show a marker at each eye camera.
             render_method: `"camera"` averages the pixels of an image rendered by
@@ -608,8 +612,9 @@ class BaseFly(BaseCompositionElement):
                 `flygym.vision.retina.Retina`.
             rays_per_ommatidia: Number of rays cast from each ommatidium. Only used
                 for `"raytrace"`.
-            ommatidia_fwhm: Acceptance angle (full width at half maximum) of the
-                ommatidia in degrees. Only used for `"raytrace"`.
+            ommatidia_fwhm: Width of the field of view of each ommatidium in degrees,
+                given as the Full Width at Half Maximum (FWHM) of its sensitivity. Only
+                used for `"raytrace"`.
         """
         self.retina_options = {
             "render_method": render_method,
