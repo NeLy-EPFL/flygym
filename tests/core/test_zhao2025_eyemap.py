@@ -14,6 +14,7 @@ from flygym.compose.fly.neuromechfly import BODY_VERSIONS
 from flygym.compose.world import FlatGroundWorld
 from flygym.simulation import Simulation
 from flygym.utils.math import Rotation3D
+from flygym.vision.retina import Retina
 
 NUM_OMMATIDIA = 857
 
@@ -81,3 +82,55 @@ def test_readouts_see_floor_below_and_sky_above():
         assert looking_down.sum() > 100 and looking_up.sum() > 100
         assert intensities[i, looking_down].max() < 0.5
         assert intensities[i, looking_up].min() > 0.9
+
+
+def _make_raytrace_retina(**kwargs):
+    eyemap = pytest.importorskip("flygym_zhao2025_eyemap")
+    return Retina(
+        vision_config_path=BODY_VERSIONS["rev2026"].vision_config_path,
+        eye_map_path=eyemap.EYE_MAP_PATH,
+        render_method="raytrace",
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize("fwhm", [2.0, 5.0, 12.0])
+def test_rays_follow_gaussian_around_optical_axes(fwhm):
+    retina = _make_raytrace_retina(rays_per_ommatidia=1000, ommatidia_fwhm=fwhm)
+    axes = _make_raytrace_retina(rays_per_ommatidia=1).get_rays("left")[1][0]
+    origins, directions = retina.get_rays("left")
+    assert origins.shape == (NUM_OMMATIDIA, 3)
+    assert directions.shape == (1000, NUM_OMMATIDIA, 3)
+    np.testing.assert_allclose(np.linalg.norm(directions, axis=-1), 1)
+
+    # The mean of the rays is on the axis
+    mean_directions = directions.mean(axis=0)
+    mean_directions /= np.linalg.norm(mean_directions, axis=-1, keepdims=True)
+    np.testing.assert_allclose(mean_directions, axes, atol=2e-3)
+
+    # A 2D Gaussian has 1 - 0.5^((2r / FWHM)^2) of its mass within radius r
+    angles = np.degrees(np.arccos(np.clip((directions * axes).sum(axis=-1), -1, 1)))
+    for radius in (0.25 * fwhm, 0.5 * fwhm, fwhm):
+        expected = 1 - 0.5 ** ((2 * radius / fwhm) ** 2)
+        fraction = (angles < radius).mean(axis=0)
+        np.testing.assert_allclose(fraction, expected, atol=2e-3)
+
+
+def test_estimated_optical_axes_match_measured_ones():
+    """The axes that are estimated for other eye maps would also be right for this one."""
+    retina = _make_raytrace_retina(rays_per_ommatidia=1)
+    for eye in ("left", "right"):
+        measured = retina.get_rays(eye)[1][0]
+        estimated = retina._estimate_optical_axes(eye)
+        angles = np.degrees(
+            np.arccos(np.clip((measured * estimated).sum(axis=1), -1, 1))
+        )
+        # Neighboring ommatidia are about 4 degrees apart
+        assert np.median(angles) < 0.2
+        assert angles.max() < 1.5
+
+
+def test_rays_mirror_between_eyes():
+    retina = _make_raytrace_retina(rays_per_ommatidia=1)
+    for left, right in zip(retina.get_rays("left"), retina.get_rays("right")):
+        np.testing.assert_allclose(left * [-1, 1, 1], right, atol=1e-3)

@@ -55,7 +55,7 @@ Some limitations remain:
 
 ## The `zhao2025` eye map
 
-[Zhao et al. (2025)](https://doi.org/10.1038/s41586-025-09276-5) measured the position and optical axis of every lens of a fly's compound eye. The optional `zhao2025` eye map places 857 ommatidia per eye along these axes. It comes as a separate package, because the data are licensed under GPL-3.0 (FlyGym is Apache-2.0):
+[Zhao et al. (2025)](https://doi.org/10.1038/s41586-025-09276-5) measured the position and optical axis of every lens of a fly's compound eye. The optional `zhao2025` eye map places 857 ommatidia per eye along these axes. The measurements are from a left eye, and the right eye is its mirror image. It comes as a separate package, because the data are licensed under GPL-3.0 (FlyGym is Apache-2.0):
 
 ```sh
 pip install "flygym[zhao2025-eyemap]"
@@ -66,6 +66,8 @@ fly = NeuroMechFly(eye_map="zhao2025")
 ```
 
 The map only works with the `rev2026` body and its default eye cameras. Pale and yellow ommatidia are assigned at random (30% pale), as in the hexagonal map, because their types were not measured.
+
+[Ray-traced vision](tutorials/9_vision.ipynb) also works with the hexagonal map, but only this map has the measured position and direction of every lens.
 
 If you use this map, please cite Zhao et al. (2025) as well as NeuroMechFly. The approach follows pull request [#310](https://github.com/NeLy-EPFL/flygym/pull/310) by @et22.
 
