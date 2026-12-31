@@ -55,7 +55,7 @@ Some limitations remain:
 
 ## The `zhao2025` eye map
 
-[Zhao et al. (2025)](https://doi.org/10.1038/s41586-025-09276-5) measured the position and optical axis of every lens of a fly's compound eye. The optional `zhao2025` eye map places 857 ommatidia per eye along these axes. It comes as a separate package, because the data are licensed under GPL-3.0 (FlyGym is Apache-2.0):
+[Zhao et al. (2025)](https://doi.org/10.1038/s41586-025-09276-5) measured the position and optical axis of every lens of a fly's compound eye. The optional `zhao2025` eye map places 857 ommatidia per eye along these axes. The measurements are from a left eye, and the right eye is its mirror image. It comes as a separate package, because the data are licensed under GPL-3.0 (FlyGym is Apache-2.0):
 
 ```sh
 pip install "flygym[zhao2025-eyemap]"

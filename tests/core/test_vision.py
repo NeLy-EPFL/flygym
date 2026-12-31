@@ -159,11 +159,18 @@ class TestRetinaPerEyeMaps:
         r = Retina()
         np.testing.assert_array_equal(r.ommatidia_id_map_right, r.ommatidia_id_map)
 
-    def test_right_map_is_used_for_right_eye(self):
+    def test_right_map_of_file_is_used_for_right_eye(self, tmp_path):
         # With a mirrored map, the right eye sees a mirrored image like the left eye
         # sees the original image
-        left_map = Retina().ommatidia_id_map
-        r = Retina(ommatidia_id_map_right=np.fliplr(left_map))
+        default = Retina()
+        eye_map_path = tmp_path / "eye_map.npz"
+        np.savez(
+            eye_map_path,
+            ommatidia_id_map=default.ommatidia_id_map,
+            ommatidia_id_map_right=np.fliplr(default.ommatidia_id_map),
+            pale_mask=default.pale_type_mask,
+        )
+        r = Retina(eye_map_path=eye_map_path)
         img = np.random.default_rng(0).integers(
             0, 256, (r.nrows, r.ncols, 3), dtype=np.uint8
         )
@@ -177,11 +184,6 @@ class TestRetinaPerEyeMaps:
             ),
             np.fliplr(r.hex_pxls_to_human_readable(np.arange(r.num_ommatidia_per_eye))),
         )
-
-    def test_mismatched_right_map_raises(self):
-        left_map = Retina().ommatidia_id_map
-        with pytest.raises(ValueError, match="same ommatidia"):
-            Retina(ommatidia_id_map_right=np.minimum(left_map, 5))
 
     def test_invalid_eye_raises(self):
         r = Retina()

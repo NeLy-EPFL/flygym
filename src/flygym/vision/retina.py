@@ -48,7 +48,12 @@ class Retina:
         fisheye-corrected image of the left eye. 0 indicates background
         (outside the hex lattice).
     ommatidia_id_map_right : np.ndarray
-        Same as ``ommatidia_id_map``, but for the right eye.
+        Same as ``ommatidia_id_map``, but for the right eye. This is the
+        ``ommatidia_id_map_right`` array of the eye map file if it has one
+        (e.g. ``"zhao2025"``), otherwise the same map as for the left eye. In
+        that case, the two eyes cover mirrored areas, but the ommatidia IDs are
+        not mirrored: if an ommatidium looks forward in the left eye, the one
+        with the same ID looks backward in the right eye.
     num_pixels_per_ommatidia : np.ndarray
         Integer NumPy array of shape (max(ommatidia_id_map),) where the
         value of each element indicates the number of raw pixels covered
@@ -83,8 +88,8 @@ class Retina:
     ommatidia_id_map : np.ndarray
         Integer NumPy array of shape (nrows, ncols) where the value
         indicates the ID of the ommatidium (starting from 1) in the left
-        eye. 0 indicates background (outside the hex lattice). By default,
-        the map in the eye map file is loaded.
+        eye. 0 indicates background (outside the hex lattice). A custom map is
+        used for both eyes. By default, the maps in the eye map file are loaded.
     pale_type_mask : np.ndarray
         Integer NumPy array of shape (max(ommatidia_id_map),) where the
         value of each element indicates whether the ommatidium is pale-type
@@ -105,12 +110,6 @@ class Retina:
         The number of columns in the raw image rendered by the MuJoCo
         camera. By default, the value used in the configuration file is
         used.
-    ommatidia_id_map_right : np.ndarray, optional
-        Same as ``ommatidia_id_map``, but for the right eye. It must have
-        the same ommatidia IDs. By default, the ``ommatidia_id_map_right``
-        array of the eye map file if it has one, otherwise the same map as
-        the left eye. Since the right eye camera mirrors the left one, a
-        shared map gives the right eye a mirrored layout.
     vision_config_path : PathLike, optional
         Path to the vision configuration file (e.g. ``vision.yaml`` of a
         NeuroMechFly body version), which provides the defaults of
@@ -156,7 +155,6 @@ class Retina:
         nrows: Optional[int] = None,
         ncols: Optional[int] = None,
         *,
-        ommatidia_id_map_right: Optional[np.ndarray] = None,
         vision_config_path: Optional[PathLike] = None,
         eye_map_path: Optional[PathLike] = None,
         render_method: RenderMethod = "camera",
@@ -188,17 +186,17 @@ class Retina:
             vision_config = yaml.safe_load(f)
 
         self._lenses = None
+        ommatidia_id_map_right = ommatidia_id_map
         with np.load(eye_map_path) as eye_map:
             if ommatidia_id_map is None:
+                ommatidia_id_map = eye_map["ommatidia_id_map"]
+                ommatidia_id_map_right = eye_map.get(
+                    "ommatidia_id_map_right", ommatidia_id_map
+                )
                 if render_method == "raytrace" and "l_eye/lens" in eye_map:
                     self._lenses = _load_lenses(eye_map, vision_config)
-                ommatidia_id_map = eye_map["ommatidia_id_map"]
-                if ommatidia_id_map_right is None:
-                    ommatidia_id_map_right = eye_map.get("ommatidia_id_map_right")
             if pale_type_mask is None:
                 pale_type_mask = eye_map["pale_mask"].astype(int)
-        if ommatidia_id_map_right is None:
-            ommatidia_id_map_right = ommatidia_id_map
 
         if distortion_coefficient is None:
             distortion_coefficient = vision_config["fisheye_distortion_coefficient"]
@@ -219,10 +217,6 @@ class Retina:
             ommatidia_id_map_right
         )
         self.num_ommatidia_per_eye = len(self.num_pixels_per_ommatidia)
-        if len(self.num_pixels_per_ommatidia_right) != self.num_ommatidia_per_eye:
-            raise ValueError(
-                "The left and right ommatidia ID maps must have the same ommatidia."
-            )
         self.pale_type_mask = pale_type_mask
         self.distortion_coefficient = distortion_coefficient
         self.zoom = zoom
