@@ -135,7 +135,7 @@ class EyeRayTracer:
         whose images have as many pixels as we have rays, and then overwrite its rays
         with ours. MuJoCo Warp still moves the rays with the cameras, finds what they
         hit, and computes the colors.
-        
+
         When rendering ommatidia readings, each "row" is a ray number and each "column"
         is an ommatidium. Neighboring "pixels" are not neighbors in space.
 

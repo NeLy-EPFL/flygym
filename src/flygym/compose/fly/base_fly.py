@@ -595,7 +595,7 @@ class BaseFly(BaseCompositionElement):
         *,
         render_method: Literal["camera", "raytrace"] = "camera",
         rays_per_ommatidia: int = 64,
-        ommatidia_fwhm: float = 5.0,
+        ommatidia_fwhm: float = 5.7,
     ) -> None:
         """Add a camera to each eye and set how the compound eyes are simulated.
 
@@ -613,8 +613,13 @@ class BaseFly(BaseCompositionElement):
             rays_per_ommatidia: Number of rays cast from each ommatidium. Only used
                 for `"raytrace"`.
             ommatidia_fwhm: Width of the field of view of each ommatidium in degrees,
-                given as the Full Width at Half Maximum (FWHM) of its sensitivity. Only
-                used for `"raytrace"`.
+                given as the Full Width at Half Maximum (FWHM) of its sensitivity. This
+                is also called the acceptance angle (Δρ). Only used for `"raytrace"`.
+                The default of 5.7° is based on
+                [Clark et al. (2011)](https://doi.org/10.1016/j.neuron.2011.05.023),
+                citing [Stavenga (2003)](https://pure.rug.nl/ws/files/6670631/2003JCompPhysiolAStavenga2.pdf).
+                Alternative reported values range from 7.70° to 9.47°. See
+                `flygym.vision.retina.Retina` for their sources.
         """
         self.retina_options = {
             "render_method": render_method,

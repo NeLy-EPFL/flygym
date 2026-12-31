@@ -132,9 +132,17 @@ class Retina:
         Width of the field of view of each ommatidium, in degrees. An
         ommatidium is most sensitive to light along its optical axis, and its
         sensitivity falls off with the angle from it as a Gaussian. This is the
-        FWHM of that Gaussian. Larger values give a blurrier image. Only used if
-        ``render_method`` is ``"raytrace"``: with ``"camera"``, the eye map
-        determines what each ommatidium sees.
+        FWHM of that Gaussian, also called the acceptance angle (Δρ). Larger values
+        give a blurrier image. Only used if ``render_method`` is ``"raytrace"``:
+        with ``"camera"``, the eye map determines what each ommatidium sees.
+
+        The default of 5.7° is based on
+        [Clark et al. (2011)](https://doi.org/10.1016/j.neuron.2011.05.023), citing
+        [Stavenga (2003)](https://pure.rug.nl/ws/files/6670631/2003JCompPhysiolAStavenga2.pdf).
+        Alternative reported values include 8.23°
+        ([Gonzalez-Bellido et al., 2011](https://doi.org/10.1073/pnas.1014438108))
+        and 7.70° (light-adapted) to 9.47° (dark-adapted)
+        ([Juusola et al., 2017](https://doi.org/10.7554/eLife.26117)).
     """
 
     def __init__(
@@ -151,7 +159,7 @@ class Retina:
         eye_map_path: Optional[PathLike] = None,
         render_method: RenderMethod = "camera",
         rays_per_ommatidia: int = 64,
-        ommatidia_fwhm: float = 5.0,
+        ommatidia_fwhm: float = 5.7,
     ) -> None:
         if render_method not in get_args(RenderMethod):
             raise ValueError(
