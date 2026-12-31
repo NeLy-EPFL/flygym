@@ -30,6 +30,8 @@ class Retina:
       around its optical axis with a Gaussian receptive field, and average their
       colors. This requires the ``warp`` extra
       (``pip install "flygym[warp]"``) and also works in ``GPUSimulation``.
+      The approach is similar to CompoundRay
+      ([Millward et al., 2022](https://doi.org/10.7554/eLife.73893)).
 
     If the eye map has measured lens positions and optical axes
     (``NeuroMechFly(eye_map="zhao2025")``), the rays use them. Otherwise, all
