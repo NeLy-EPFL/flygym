@@ -37,6 +37,7 @@
 - `GPUSimulation` supports `get_ommatidia_readouts()` and `get_raw_vision()` for all parallel worlds with ray-traced vision.
 - `convert_pose_axis_order()` takes a `fly_class` argument to convert poses of other fly models.
 - `GPUSimulation` can now run the NoSlip solver, which MuJoCo Warp previously did not support. Pass `enable_noslip=True` to stop feet from slowly sliding on the ground, as in `Simulation`. It is disabled by default because it reduces throughput by about 45% with 1000 worlds.
+- `Simulation` and `GPUSimulation` take an `integrator` argument. `integrator="discrete"` selects MuJoCo's new [`discrete` integrator](https://mujoco.readthedocs.io/en/stable/computation/index.html#geintegration), which stays accurate at larger timesteps, together with its faster NoSlip variant (`primalnoslip`). With NeuroMechFly walking on flat ground, a timestep of 0.2 ms instead of 0.1 ms is about 2× faster at similar accuracy, and 0.5 ms is about 4× faster at some loss of accuracy. It does not speed up FlyBody, for which it is about 4× slower per step. The default integrator is unchanged.
 
 ### Changes
 - `GPUSimulation.get_ommatidia_readouts()` and `GPUSimulation.get_raw_vision()` now raise a `NotImplementedError` with the default `render_method="camera"`. Previously, they silently used a CPU-side state that is not updated during GPU simulation.

@@ -13,6 +13,7 @@ from flygym.recording import TrajectoryRecorder
 from flygym.rendering import Renderer
 from flygym.utils.profiling import print_perf_report
 from flygym.utils.typing import n_jointdofs, n_actuators, n_tendon_actuators
+from flygym.utils.mjcf import set_integrator
 from flygym.vision.retina import Retina
 
 if TYPE_CHECKING:
@@ -29,6 +30,12 @@ class Simulation:
         world: A fully configured world with at least one fly attached.
         timestep: Physics timestep in seconds. If None, the model's compiled-in
             timestep (from ``mujoco_globals.yaml``) is used.
+        integrator: Numerical integrator: `"Euler"`, `"RK4"`, `"implicit"`,
+            `"implicitfast"` or `"discrete"`. If None, the model's compiled-in
+            integrator (from ``mujoco_globals.yaml``) is used. `"discrete"` treats
+            contact, joint and actuator stiffness implicitly, so it stays accurate at
+            larger timesteps, but it is slow for models with fluid forces such as
+            `FlyBody`. It also enables MuJoCo's `primalnoslip` flag.
 
     Attributes:
         world: The world used to construct this simulation.
@@ -38,7 +45,13 @@ class Simulation:
         mj_data: Associated MuJoCo data.
     """
 
-    def __init__(self, world: BaseWorld, *, timestep: float | None = None) -> None:
+    def __init__(
+        self,
+        world: BaseWorld,
+        *,
+        timestep: float | None = None,
+        integrator: str | None = None,
+    ) -> None:
         if len(world.fly_lookup) == 0:
             raise ValueError("The world must contain at least one fly.")
         self.renderer = None
@@ -47,6 +60,8 @@ class Simulation:
         self.mj_model, self.mj_data = world.compile()
         if timestep is not None:
             self.mj_model.opt.timestep = timestep
+        if integrator is not None:
+            set_integrator(self.mj_model.opt, integrator)
         self._neutral_keyframe_id = mj.mj_name2id(
             self.mj_model, mj.mjtObj.mjOBJ_KEY, "neutral"
         )
