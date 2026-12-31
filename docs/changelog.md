@@ -36,6 +36,7 @@
 - Added ray-traced vision, enabled with `NeuroMechFly.add_vision(render_method="raytrace")` (also for `FlyBody`). It casts rays from each ommatidium instead of averaging the pixels of one image per eye. `rays_per_ommatidia` and `ommatidia_fwhm` set the number of rays and the width of each ommatidium's receptive field. It requires the `warp` extra and is the most accurate with `eye_map="zhao2025"`. See the new tutorial _9. Vision_.
 - `GPUSimulation` supports `get_ommatidia_readouts()` and `get_raw_vision()` for all parallel worlds with ray-traced vision.
 - `convert_pose_axis_order()` takes a `fly_class` argument to convert poses of other fly models.
+- `GPUSimulation` can now run the NoSlip solver, which MuJoCo Warp previously did not support. Pass `enable_noslip=True` to stop feet from slowly sliding on the ground, as in `Simulation`. It is disabled by default because it reduces throughput by about 45% with 1000 worlds.
 
 ### Changes
 - `GPUSimulation.get_ommatidia_readouts()` and `GPUSimulation.get_raw_vision()` now raise a `NotImplementedError` with the default `render_method="camera"`. Previously, they silently used a CPU-side state that is not updated during GPU simulation.

@@ -57,6 +57,12 @@ class GPUSimulation(Simulation):
             all worlds wait for the slowest one, this can reduce throughput by
             ~25% with 1000 worlds, without measurably improving accuracy. If None,
             the tolerance from the world's MJCF model is used.
+        enable_noslip: Whether to run the NoSlip solver, which reduces the slow
+            sliding of feet that should stick to the ground, for as many iterations
+            as set in the world's MJCF model (`option/noslip_iterations`).
+            `Simulation` always runs it, but on the GPU it reduces throughput by ~45%
+            with 1000 worlds. If False, `option/noslip_iterations` is set to 0 in
+            `world`.
 
     Attributes:
         n_worlds: Number of parallel worlds.
@@ -74,8 +80,10 @@ class GPUSimulation(Simulation):
         max_constraints: int = 500,
         max_contacts: int = 500,
         solver_tolerance: float | None = 1e-5,
+        enable_noslip: bool = False,
     ) -> None:
-        self._strip_unsupported_options_for_mjwarp(world)
+        if not enable_noslip:
+            self._disable_noslip(world)
         super().__init__(world)
         # Apply overrides to the CPU model before the GPU structs are built below, so
         # they propagate into the GPU-side model.
@@ -754,27 +762,15 @@ class GPUSimulation(Simulation):
         return mjw_model, mjw_data
 
     @staticmethod
-    def _strip_unsupported_options_for_mjwarp(world: BaseWorld) -> bool:
-        """Remove specs in world MJCF model that are unsupported in MJWarp.
-
-        Modification happens in place. Returns True if any modifications were made,
-        False otherwise.
-
-        Note for developers: Check if anything here can be dropped upon new MJWarp
-        releases.
-        """
-        is_modified = False
-
-        # Noslip solver not supported
+    def _disable_noslip(world: BaseWorld) -> None:
+        """Set the number of NoSlip iterations in the world's MJCF model to 0."""
         if (noslip_iters := world.mjcf_root.option.noslip_iterations) > 0:
             warnings.warn(
-                "MJWarp does not support noslip iterations. Changing "
-                f"option/noslip_iterations from {noslip_iters} to 0."
+                "GPUSimulation disables the NoSlip solver by default because it is "
+                "slow on the GPU. Changing option/noslip_iterations from "
+                f"{noslip_iters} to 0. Pass enable_noslip=True to keep it."
             )
             world.mjcf_root.option.noslip_iterations = 0
-            is_modified = True
-
-        return is_modified
 
     @property
     def timestep(self) -> float:
