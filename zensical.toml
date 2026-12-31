@@ -77,6 +77,9 @@ paths = ["src"]
 [project.plugins.api-autonav]
 modules = ["src/flygym"]
 api_root_uri = "api_reference"
+# Packages with an empty __init__.py. Without a page of their own, they are only
+# expandable in the navigation. Submodules are not affected.
+exclude = ['re:^flygym\.(utils|vision)$']
 
 [project.plugins.mkdocs-jupyter]
 execute = false
