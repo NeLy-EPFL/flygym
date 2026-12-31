@@ -54,6 +54,7 @@
 - Fixed `scripts/dev/simplify_meshes.py` flattening interior vertices near the midplane when mirroring midline meshes; it now only snaps the seam vertices to the midplane.
 
 ### Housekeeping
+- Switched the documentation site from ProperDocs and Material for MkDocs, which is reaching its end of life, to [Zensical](https://zensical.org/).
 - Added `THIRD_PARTY_NOTICES.md`, which covers the material FlyGym includes from flybody and the separately licensed `zhao2025` eye map, and flybody's license file. Both files are included in the published packages.
 
 ### Contributors

@@ -2,12 +2,12 @@
 
 We have developed a video game demonstrating how animals control their behaviors at different levels of abstraction for education and outreach purposes. You can **play it right here in your browser** — it runs the same NeuroMechFly model with MuJoCo compiled to WebAssembly:
 
-<iframe src="../wasm/game/game.html" title="NeuroMechFly browser game"
+<iframe src="wasm/game/game.html" title="NeuroMechFly browser game"
         style="width:100%;height:640px;border:1px solid var(--md-default-fg-color--lightest);border-radius:8px;">
 </iframe>
 
 <div style="text-align:center;margin:1.2em 0;">
-<a href="../wasm/game/game.html" target="_blank" rel="noopener"
+<a href="wasm/game/game.html" target="_blank" rel="noopener"
    style="display:inline-block;padding:0.75em 2.2em;font-size:1.1em;font-weight:700;background:var(--md-primary-fg-color);color:var(--md-primary-bg-color);border-radius:6px;text-decoration:none;">
 Play in full-screen ↗</a>
 </div>

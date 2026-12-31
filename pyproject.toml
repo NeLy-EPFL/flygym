@@ -55,18 +55,12 @@ dev = [
     # installed in the env itself.
     "setuptools>=77",
     "twine>=6.0,<7.0",
-    # Documentation site — built with ProperDocs, a drop-in continuation of
-    # MkDocs 1.x (the upstream MkDocs project is moving to a backwards-
-    # incompatible 2.0). ProperDocs reads properdocs.yml and loads the
-    # mkdocs.* theme/plugin entry points below unchanged.
-    "properdocs>=1.6.7,<2",
-    "mkdocs-material>=9.7,<10.0",
-    "mkdocstrings[python]>=1.0.0,<2",
-    "mkdocs-gen-files==0.6.0",
-    "mkdocs-literate-nav==0.6.3",
-    "mkdocs-section-index==0.3.12",
-    "mkdocs-jupyter==0.26.1",
-    "mike>=2.0,<3.0",
+    # Documentation site, built with Zensical (see zensical.toml)
+    "zensical>=0.1.8,<0.2",
+    "mkdocstrings-python>=2.0,<3.0",
+    "nbconvert>=7.2.9,<8",
+    "jupytext>=1.13.8,<2",
+    "mike>=2.2,<3.0",
     # Mesh simplification
     "trimesh>=4.0,<5.0",
     "shapely>=2.0,<3.0",
@@ -109,6 +103,11 @@ documentation = "https://neuromechfly.org/"
 [build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
+
+[tool.uv.sources]
+# Fork of mike that builds with Zensical. It is not on PyPI, and PyPI rejects packages
+# with direct URL dependencies, so it is specified here rather than in the dev extra.
+mike = { url = "https://github.com/squidfunk/mike/releases/download/2.2.0%2Bzensical-0.1.2/mike-2.2.0%2Bzensical.0.1.2-py3-none-any.whl" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

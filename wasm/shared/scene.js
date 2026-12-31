@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import loadMujoco from './vendor/mujoco/mujoco.js';
 export { loadMujoco };
 
-// The panel defaults to dark; when embedded in the MkDocs Material docs (same
+// The panel defaults to dark; when embedded in the Zensical docs (same
 // origin) mirror the site's light/dark palette and follow its toggle live.
 export function setupTheme() {
   const root = document.documentElement;

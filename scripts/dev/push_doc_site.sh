@@ -18,7 +18,7 @@ if [[ $REPLY != "y" ]]; then
     exit 1
 fi
 
-read -p "Have you run 'properdocs serve' and checked the site locally? (y/n) "
+read -p "Have you run 'zensical serve' and checked the site locally? (y/n) "
 if [[ $REPLY != "y" ]]; then
     echo "Stopping here."
     exit 1
@@ -44,7 +44,7 @@ fi
 # live model.
 VIEWER_DIR="wasm/viewer"
 GAME_DIR="wasm/game"
-uv run python scripts/dev/properdocs_hooks.py --vendor-only
+uv run python scripts/dev/prepare_wasm.py --vendor-only
 if [ ! -f "$VIEWER_DIR/assets/model/fly.xml" ] || [ ! -f "$GAME_DIR/assets/model/fly.xml" ]; then
     echo "WASM viewer/game assets not found; generating them now..."
     REGEN_ASSETS="y"
@@ -55,7 +55,7 @@ if [[ $REGEN_ASSETS == "y" ]]; then
     uv run python scripts/dev/build_wasm_viewer_assets.py
     uv run python scripts/dev/build_wasm_game_assets.py
 fi
-uv run python scripts/dev/properdocs_hooks.py --vendor-only
+uv run python scripts/dev/prepare_wasm.py --vendor-only
 
 # Build with mike and push the site to the gh-pages branch of the separate docs
 # repo, under a subdirectory for this version. mike works on local refs only, so

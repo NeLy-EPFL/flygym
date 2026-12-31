@@ -30,7 +30,7 @@ for nb in "$@"; do
     else
         # tqdm writes the progress bar as many separate \r-prefixed stream
         # outputs; coalesce them into a single final line so it renders
-        # correctly in static viewers (GitHub, mkdocs, the wasm viewer).
+        # correctly in static viewers (GitHub, the docs site, the wasm viewer).
         python -c "import sys, nbformat
 from nbconvert.preprocessors import CoalesceStreamsPreprocessor
 nb = nbformat.read(sys.argv[1], as_version=4)

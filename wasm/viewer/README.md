@@ -34,7 +34,7 @@ assets/              (gitignored, generated)
 
 `assets/` is generated and **gitignored** (regenerated for the `gh-pages` site by
 `scripts/dev/push_doc_site.sh`). Regenerate whenever the model or viewer config
-changes (also needed once to preview locally with `properdocs serve`):
+changes (also needed once to preview locally with `zensical serve`):
 
 ```sh
 uv run python scripts/dev/build_wasm_viewer_assets.py
