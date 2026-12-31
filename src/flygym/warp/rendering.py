@@ -300,16 +300,15 @@ class WarpGPUBatchRenderer(_BaseWarpRenderer):
             self.mj_model, mj.MjData(self.mj_model), nworld=n_rendered_worlds
         )
         # MJWarp numbers the rendered cameras in the order of `cam_active`
-        cam_active = [self._cameras_names2id[n] for n in self.enabled_cam_names]
         self._rendered_cam_ids_gpu = wp.array(
-            list(range(len(cam_active))), dtype=wp.int32
+            list(range(len(self.enabled_cam_names))), dtype=wp.int32
         )
 
         # Create batch rendering context
         self._rendering_context = mjw.create_render_context(
             mjm=self.mj_model,
             nworld=n_rendered_worlds,
-            cam_active=cam_active,
+            cam_active=self.enabled_cam_names,
             cam_res=self.camera_res[::-1],  # MJWarp expects (W, H); we use (H, W)
             **kwargs,
         )
