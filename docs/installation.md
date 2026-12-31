@@ -147,7 +147,7 @@
 
     !!! tip "GPU-accelerated tutorials"
 
-        The [GPU-accelerated simulation](tutorials/3_gpu_accelerated_simulation.ipynb) and [recording and rendering trajectories](tutorials/8_recording_and_rendering_trajectories.ipynb) tutorials use the `flygym.warp` backend, which requires a GPU. Before running them, switch Colab to a GPU runtime via *Runtime > Change runtime type > T4 GPU*. Their setup cells install the `warp` extra automatically.
+        The [GPU-accelerated simulation](tutorials/3_gpu_accelerated_simulation.ipynb), [recording and rendering trajectories](tutorials/8_recording_and_rendering_trajectories.ipynb), and [vision](tutorials/9_vision.ipynb) tutorials use the `flygym.warp` backend, which requires a GPU. Before running them, switch Colab to a GPU runtime via *Runtime > Change runtime type > T4 GPU*. Their setup cells install the `warp` extra automatically.
 
         On a GPU runtime, `pip` may warn that Colab's preinstalled `cudf`/`cuml` (RAPIDS) require `numba<0.62` while FlyGym installs a newer `numba`. This warning is harmless: the tutorials use MuJoCo Warp, not RAPIDS, so the upgraded `numba` does not affect them.
 
