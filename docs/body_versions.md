@@ -67,7 +67,7 @@ fly = NeuroMechFly(eye_map="zhao2025")
 
 The map only works with the `rev2026` body and its default eye cameras. Pale and yellow ommatidia are assigned at random (30% pale), as in the hexagonal map, because their types were not measured.
 
-[Ray-traced vision](tutorials/9_vision.ipynb) works with all eye maps, but only this one provides the measured position and direction of every lens. With the hexagonal map, all rays start from the eye camera, and the viewing directions are derived from the map.
+[Ray-traced vision](tutorials/9_vision.ipynb) also works with the hexagonal map, but only this map has the measured position and direction of every lens.
 
 If you use this map, please cite Zhao et al. (2025) as well as NeuroMechFly. The approach follows pull request [#310](https://github.com/NeLy-EPFL/flygym/pull/310) by @et22.
 

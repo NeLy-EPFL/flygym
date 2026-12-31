@@ -134,15 +134,3 @@ def test_rays_mirror_between_eyes():
     retina = _make_raytrace_retina(rays_per_ommatidia=1)
     for left, right in zip(retina.get_rays("left"), retina.get_rays("right")):
         np.testing.assert_allclose(left * [-1, 1, 1], right, atol=1e-3)
-
-
-def test_raytrace_without_warp_raises_import_error(monkeypatch):
-    pytest.importorskip("flygym_zhao2025_eyemap")
-    fly = NeuroMechFly(eye_map="zhao2025")
-    fly.add_vision(render_method="raytrace")
-    world = FlatGroundWorld()
-    world.add_fly(fly, [0, 0, 1], Rotation3D("quat", [1, 0, 0, 0]))
-    sim = Simulation(world)
-    monkeypatch.setitem(sys.modules, "flygym.warp.vision", None)
-    with pytest.raises(ImportError, match=r'pip install "flygym\[warp\]"'):
-        sim.get_ommatidia_readouts(fly.name)

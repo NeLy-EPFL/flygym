@@ -1,6 +1,7 @@
 """Tests for flygym vision: Retina, NeuroMechFly.add_vision, and Simulation vision APIs."""
 
 import os
+import sys
 
 import pytest
 import numpy as np
@@ -17,7 +18,7 @@ from flygym.anatomy import (
 from flygym.compose.fly import NeuroMechFly, FlyBody, ActuatorType
 from flygym.compose.fly.neuromechfly import BODY_VERSIONS, DEFAULT_BODY_VERSION
 from flygym.compose.pose import KinematicPosePreset
-from flygym.compose.world import TetheredWorld
+from flygym.compose.world import FlatGroundWorld, TetheredWorld
 from flygym.flybody import (
     FlyBodyActuatedDOFPreset,
     FlyBodyAxisOrder,
@@ -104,10 +105,6 @@ class TestRetinaConstruction:
             image[max(row - 1, 0) : row + 2, max(col - 1, 0) : col + 2] = 255
             readouts = retina.fisheye_image_to_hex_pxls(image).max(axis=1)
             assert readouts.argmax() == ommatidium
-
-    def test_rays_require_raytrace(self):
-        with pytest.raises(ValueError, match="raytrace"):
-            Retina().get_rays("left")
 
     def test_default_dimensions_match_config(self, retina_default_vision_config):
         r = Retina()
@@ -732,3 +729,14 @@ class TestFlyBodySimulationGetRawVision:
         assert readouts.dtype == np.float32
         assert readouts.min() >= 0.0
         assert readouts.max() <= 1.0
+
+
+def test_raytrace_without_warp_raises_import_error(monkeypatch):
+    fly = NeuroMechFly()
+    fly.add_vision(render_method="raytrace")
+    world = FlatGroundWorld()
+    world.add_fly(fly, [0, 0, 1], Rotation3D("quat", [1, 0, 0, 0]))
+    sim = Simulation(world)
+    monkeypatch.setitem(sys.modules, "flygym.warp.vision", None)
+    with pytest.raises(ImportError, match=r'pip install "flygym\[warp\]"'):
+        sim.get_ommatidia_readouts(fly.name)

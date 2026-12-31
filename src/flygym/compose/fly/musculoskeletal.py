@@ -42,7 +42,7 @@ on machines without a GPU, and require the ``[warp]`` extra to actually run.
 from dataclasses import dataclass
 from os import PathLike
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 import mujoco as mj
 
@@ -341,29 +341,13 @@ class MusculoskeletalFly(BaseCompositionElement):
         *,
         fovy: float = 145.0,
         draw_sensor_markers: bool = False,
-        render_method: Literal["camera", "raytrace"] = "camera",
-        rays_per_ommatidia: int = 64,
-        ommatidia_fwhm: float = 5.0,
     ) -> dict[str, mj.MjsCamera]:
         """Attach left/right eye cameras to the model's eye bodies.
 
         Enables `Simulation.get_raw_vision` / `get_ommatidia_readouts`. Note
         that FlyGym's fisheye `Retina` is calibrated for FlyGym's own eye
         placement, so ommatidia readouts on this body are approximate.
-
-        Args:
-            fovy: Vertical field of view of the eye cameras in degrees.
-            draw_sensor_markers: If True, show a marker at each eye camera.
-            render_method: See `BaseFly.add_vision`.
-            rays_per_ommatidia: See `BaseFly.add_vision`.
-            ommatidia_fwhm: See `BaseFly.add_vision`.
         """
-        self.retina_options = {
-            "render_method": render_method,
-            "rays_per_ommatidia": rays_per_ommatidia,
-            "ommatidia_fwhm": ommatidia_fwhm,
-            "fovy": fovy,
-        }
         added: dict[str, mj.MjsCamera] = {}
         for eye_body_name, rgba in _EYE_BODIES.items():
             body = self.bodyseg_to_mjcfbody.get(eye_body_name)

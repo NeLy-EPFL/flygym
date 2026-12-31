@@ -16,8 +16,6 @@ from flygym.compose import (
     FlatGroundWorld,
     FlyBody,
     KinematicPosePreset,
-    MusculoskeletalFly,
-    MusculoskeletalWorld,
     NeuroMechFly,
     TetheredWorld,
 )
@@ -52,7 +50,8 @@ def make_world(fly, world_class=FlatGroundWorld):
     return world
 
 
-def get_lenses_in_world_frame():
+@pytest.fixture(scope="module")
+def lenses():
     """Lens positions and optical axes of both eyes, read directly from the eye map."""
     eyemap = pytest.importorskip("flygym_zhao2025_eyemap")
     world = make_world(make_fly(eye_map="zhao2025"))
@@ -68,11 +67,6 @@ def get_lenses_in_world_frame():
         positions = body.xpos + lens_table[f"{eye}/lens"] @ rotation.T
         lenses.append((positions, lens_table[f"{eye}/axis"] @ rotation.T))
     return lenses
-
-
-@pytest.fixture(scope="module")
-def lenses():
-    return get_lenses_in_world_frame()
 
 
 def add_target(root, lens_position, optical_axis, distance, radius_deg):
@@ -163,7 +157,6 @@ def test_raytrace_reads_channel_of_ommatidium_type(lenses):
             lambda: NeuroMechFly(body_version="wangchen2023"), id="wangchen2023"
         ),
         pytest.param(FlyBody, id="flybody"),
-        pytest.param(MusculoskeletalFly, id="musculoskeletal"),
         pytest.param(make_zhao2025_fly, id="zhao2025"),
     ],
 )
@@ -172,11 +165,7 @@ def test_raytrace_and_camera_agree(make_model):
     for render_method in ("camera", "raytrace"):
         fly = make_model()
         fly.add_vision(render_method=render_method)
-        if isinstance(fly, MusculoskeletalFly):
-            world = MusculoskeletalWorld(fly)
-        else:
-            world = make_world(fly)
-        sim = Simulation(world)
+        sim = Simulation(make_world(fly))
         # OpenGL interpolates highlights between vertices, which blurs them
         sim.mj_model.mat_specular[:] = 0
         sim.mj_model.vis.headlight.specular[:] = 0

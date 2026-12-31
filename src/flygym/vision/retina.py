@@ -2,10 +2,10 @@ from collections.abc import Mapping
 from os import PathLike
 from typing import Literal, Optional, get_args
 
-import mujoco as mj
 import numpy as np
 import numba as nb
 import yaml
+from scipy.spatial.transform import Rotation
 
 from flygym.compose.fly.neuromechfly import BODY_VERSIONS
 
@@ -36,9 +36,7 @@ class Retina:
     rays start from the eye camera, and the optical axis of each ommatidium is
     the mean direction of the pixels that belong to it with ``"camera"``.
 
-    This class only prepares the rays (see ``get_rays``).
-    ``Simulation.get_ommatidia_readouts`` casts them.
-    ``Simulation.get_raw_vision`` renders its images with the same method.
+    This class only prepares the rays; ``Simulation`` casts them.
 
     Attributes
     ----------
@@ -77,8 +75,6 @@ class Retina:
     ommatidia_fwhm : float
         Full width at half maximum of each ommatidium's acceptance function,
         in degrees.
-    fovy : float
-        Vertical field of view of the eye cameras in degrees.
 
     Parameters
     ----------
@@ -137,10 +133,6 @@ class Retina:
         the Gaussian that the rays follow, in degrees. Larger values give a
         blurrier image. Only used if ``render_method`` is ``"raytrace"``: with
         ``"camera"``, the eye map determines what each ommatidium sees.
-    fovy : float, optional
-        Vertical field of view of the eye cameras in degrees. By default, the
-        value indicated in the configuration file is used. Only used if
-        ``render_method`` is ``"raytrace"``.
     """
 
     def __init__(
@@ -158,7 +150,6 @@ class Retina:
         render_method: RenderMethod = "camera",
         rays_per_ommatidia: int = 64,
         ommatidia_fwhm: float = 5.0,
-        fovy: Optional[float] = None,
     ) -> None:
         if render_method not in get_args(RenderMethod):
             raise ValueError(
@@ -226,7 +217,7 @@ class Retina:
         self.nrows = nrows
         self.ncols = ncols
 
-        self.fovy = vision_config["fovy_per_eye"] if fovy is None else fovy
+        self._fovy = vision_config["fovy_per_eye"]
 
         # For each fisheye-corrected pixel, the flat index of its source pixel
         self._fisheye_lookup = self._make_fisheye_lookup(
@@ -305,7 +296,7 @@ class Retina:
         denom = 1 - self.distortion_coefficient * dst_radius_norm_sq + 1e-6
         denom[~is_visible] = 1
 
-        half_height = np.tan(np.radians(self.fovy / 2))
+        half_height = np.tan(np.radians(self._fovy / 2))
         half_width = half_height * self.ncols / self.nrows
         x = dst_col_norm / denom * half_width
         y = -dst_row_norm / denom * half_height
@@ -601,15 +592,13 @@ def _load_lenses(
     lenses = {}
     for eye, prefix in (("left", "l_eye"), ("right", "r_eye")):
         camera = vision_config["sensors"][f"{prefix}_cam"]
-        camera_quat, camera_rotation = np.zeros(4), np.zeros(9)
-        # "XYZ" is the `eulerseq` in the `mujoco_globals.yaml` of the body model
-        mj.mju_euler2Quat(camera_quat, camera["orientation"], "XYZ")
-        mj.mju_quat2Mat(camera_rotation, camera_quat)
-        camera_rotation = camera_rotation.reshape(3, 3)
+        # Same as `eulerseq: XYZ` in the `mujoco_globals.yaml` of the body model. For
+        # fixed axes, MuJoCo uses upper case and SciPy lower case.
+        rotation = Rotation.from_euler("xyz", camera["orientation"]).as_matrix()
         axes = eye_map[f"{prefix}/axis"]
         lenses[eye] = (
-            (eye_map[f"{prefix}/lens"] - camera["rel_pos"]) @ camera_rotation,
-            axes / np.linalg.norm(axes, axis=1, keepdims=True) @ camera_rotation,
+            (eye_map[f"{prefix}/lens"] - camera["rel_pos"]) @ rotation,
+            axes / np.linalg.norm(axes, axis=1, keepdims=True) @ rotation,
         )
     return lenses
 

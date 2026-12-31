@@ -1,6 +1,6 @@
 from collections import defaultdict
 from time import perf_counter_ns
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import mujoco as mj
 import numpy as np
@@ -14,6 +14,9 @@ from flygym.rendering import Renderer
 from flygym.utils.profiling import print_perf_report
 from flygym.utils.typing import n_jointdofs, n_actuators, n_tendon_actuators
 from flygym.vision.retina import Retina
+
+if TYPE_CHECKING:
+    from flygym.warp.vision import EyeRayTracer
 
 
 class Simulation:
@@ -503,8 +506,8 @@ class Simulation:
         """
         self._init_retina(fly_name)
         if self.retina.render_method == "raytrace":
-            ray_tracer = self._get_ray_tracer(fly_name)
-            return ray_tracer.render_images(self.mj_data).numpy()[0]
+            images = self._get_ray_tracer(fly_name).render_images(self.mj_data)
+            return images.numpy()[0]
 
         uncorrected_frames = self._render_eye_frames(fly_name)
         corrected_frames = [
@@ -514,10 +517,7 @@ class Simulation:
 
     def _render_eye_frames(self, fly_name: str) -> list[np.ndarray]:
         """Render the fly's eye cameras without fisheye correction."""
-        # Lazy-construct Retina and eye renderer only if user queries visual input
-        internal_eye_camera_ids = self._get_eye_camera_ids(fly_name)
-        self._init_retina(fly_name)
-
+        # Lazy-construct eye renderer only if user queries visual input
         if self.eye_renderer is None:
             self.eye_renderer = mj.Renderer(
                 self.mj_model,
@@ -533,29 +533,23 @@ class Simulation:
             self.eye_renderer_scene_option.geomgroup[2] = 0
 
         frames = []
-        for cam_id in internal_eye_camera_ids:
+        for cam_id in self._intern_eye_camera_ids_by_fly[fly_name]:
             self.eye_renderer.update_scene(
                 self.mj_data, cam_id, scene_option=self.eye_renderer_scene_option
             )
             frames.append(self.eye_renderer.render())
         return frames
 
-    def _get_eye_camera_ids(self, fly_name: str) -> np.ndarray:
-        """Return the internal IDs of the fly's left and right eye cameras."""
-        try:
-            return self._intern_eye_camera_ids_by_fly[fly_name]
-        except KeyError:
-            raise ValueError(
-                f"Fly '{fly_name}' does not have any eye cameras defined. "
-                "Make sure to call fly.add_vision() when constructing the fly."
-            )
-
     def _init_retina(self, fly_name: str) -> None:
         """Build the retina from the vision config, eye map and vision options of the
         fly, unless it exists already. All flies share one retina, so they must use the
         same settings. Flies without these settings (e.g. `MusculoskeletalFly`) use the
         defaults of `Retina`."""
-        self._get_eye_camera_ids(fly_name)  # raises an error if the fly has no vision
+        if fly_name not in self._intern_eye_camera_ids_by_fly:
+            raise ValueError(
+                f"Fly '{fly_name}' does not have any eye cameras defined. "
+                "Make sure to call fly.add_vision() when constructing the fly."
+            )
         fly = self.world.fly_lookup[fly_name]
         settings = {
             "vision_config_path": getattr(fly, "vision_config_path", None),
@@ -573,11 +567,21 @@ class Simulation:
                 "simulation are not supported."
             )
 
-    def _get_ray_tracer(self, fly_name: str) -> "OmmatidiaRayTracer":  # noqa: F821
+    def _get_ray_tracer(self, fly_name: str, **kwargs: Any) -> "EyeRayTracer":
         """Return the ray tracer of the fly, which is created when first needed."""
         if fly_name not in self._ray_tracers:
-            self._ray_tracers[fly_name] = _make_ray_tracer(
-                self.mj_model, self.retina, self._get_eye_camera_ids(fly_name)
+            try:  # MuJoCo Warp is an optional dependency
+                from flygym.warp.vision import EyeRayTracer
+            except ImportError as e:
+                raise ImportError(
+                    "render_method='raytrace' requires MuJoCo Warp. Install it with "
+                    '`pip install "flygym[warp]"` (even if you do not have a GPU).'
+                ) from e
+            self._ray_tracers[fly_name] = EyeRayTracer(
+                self.mj_model,
+                self.retina,
+                self._intern_eye_camera_ids_by_fly[fly_name],
+                **kwargs,
             )
         return self._ray_tracers[fly_name]
 
@@ -603,7 +607,8 @@ class Simulation:
         """
         self._init_retina(fly_name)
         if self.retina.render_method == "raytrace":
-            return self._get_ray_tracer(fly_name).render(self.mj_data).numpy()[0]
+            readouts = self._get_ray_tracer(fly_name).render_ommatidia(self.mj_data)
+            return readouts.numpy()[0]
 
         # Fisheye correction and ommatidia pooling are fused into a single pass
         uncorrected_frames = self._render_eye_frames(fly_name)
@@ -946,19 +951,6 @@ class Simulation:
     def fly_lookup(self) -> dict[str, BaseFly]:
         """Return the fly lookup dictionary from the world."""
         return self.world.fly_lookup
-
-
-def _make_ray_tracer(*args: Any) -> "OmmatidiaRayTracer":  # noqa: F821
-    """Create an `OmmatidiaRayTracer`. MuJoCo Warp is an optional dependency, so it is
-    only imported here."""
-    try:
-        from flygym.warp.vision import OmmatidiaRayTracer
-    except ImportError as e:
-        raise ImportError(
-            "render_method='raytrace' requires MuJoCo Warp. Install it with "
-            '`pip install "flygym[warp]"` (even if you do not have a GPU).'
-        ) from e
-    return OmmatidiaRayTracer(*args)
 
 
 def _get_local_body_pose(body: mj.MjsBody) -> tuple[np.ndarray, np.ndarray]:

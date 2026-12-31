@@ -79,8 +79,8 @@ def wp_unpack_eye_images(
         )
 
 
-class OmmatidiaRayTracer:
-    """Simulates the compound eyes of one fly by casting rays from each ommatidium.
+class EyeRayTracer:
+    """Renders what the eyes of one fly see by casting rays.
 
     This implements `Retina(render_method="raytrace")` with MuJoCo Warp's ray-casting
     renderer. It runs on Warp's default device: the GPU if there is one, otherwise a
@@ -117,10 +117,10 @@ class OmmatidiaRayTracer:
         self._pale_type_mask = wp.array(retina.pale_type_mask, dtype=wp.int32)
 
         # One "image" per eye, with one column per ommatidium and one row per ray
-        rays = [retina.get_rays(eye) for eye in ("left", "right")]
+        left, right = retina.get_rays("left"), retina.get_rays("right")
         self._ommatidia_context = self._create_context(
-            origins=np.stack([np.broadcast_to(o, d.shape) for o, d in rays]),
-            directions=np.stack([d for _, d in rays]),
+            origins=np.stack([left[0], right[0]])[:, None],
+            directions=np.stack([left[1], right[1]]),
         )
         # Only created if the user queries images, because it needs more memory
         self._image_context = None
@@ -128,8 +128,9 @@ class OmmatidiaRayTracer:
     def _create_context(
         self, origins: np.ndarray, directions: np.ndarray
     ) -> mjw.RenderContext:
-        """Create a renderer that casts the given rays, each of shape
-        (2, height, width, 3), in the frames of the two eye cameras.
+        """Create a renderer that casts the given rays, in the frames of the two eye
+        cameras. `directions` has shape (2, height, width, 3), and `origins` must be
+        broadcastable to it.
 
         This replaces the rays of a normal MuJoCo Warp renderer, which relies on its
         internals (see `test_raytrace_*` in tests/warp/test_vision.py).
@@ -147,6 +148,7 @@ class OmmatidiaRayTracer:
             # Skip the same geoms as the eye cameras (see `Simulation`)
             enabled_geom_groups=[0],
         )
+        origins = np.broadcast_to(origins, directions.shape)
         context.ray.assign(directions.reshape(-1, 3).astype(np.float32))
         context.ray_offset.assign(origins.reshape(-1, 3).astype(np.float32))
         # Ray origins are only taken into account if there is an orthographic camera
@@ -161,7 +163,7 @@ class OmmatidiaRayTracer:
         mjw.refit_bvh(self._mjw_model, data, context)
         mjw.render(self._mjw_model, data, context)
 
-    def render(self, data: mj.MjData | mjw.Data) -> wp.array:
+    def render_ommatidia(self, data: mj.MjData | mjw.Data) -> wp.array:
         """Compute the ommatidia readouts for the body and camera poses in `data`.
 
         Args:
@@ -193,7 +195,7 @@ class OmmatidiaRayTracer:
         """Render the fisheye-corrected images of the two eye cameras.
 
         Args:
-            data: See `render`.
+            data: See `render_ommatidia`.
 
         Returns:
             A Warp array of shape (n_worlds, 2, height, width) with elements of type
@@ -201,9 +203,8 @@ class OmmatidiaRayTracer:
         """
         if self._image_context is None:
             directions, is_visible = self._retina.get_image_rays()
-            directions = np.stack([directions, directions])  # same for both eyes
             self._image_context = self._create_context(
-                origins=np.zeros_like(directions), directions=directions
+                origins=np.zeros(3), directions=np.stack([directions] * 2)
             )
             self._is_pixel_visible = wp.array(is_visible, dtype=wp.bool)
         self._cast_rays(data, self._image_context)
@@ -238,9 +239,8 @@ class OmmatidiaRayTracer:
             "flexvert_xpos",
         ):
             dst = getattr(self._uploaded_data, name)
-            if dst.size > 0:
-                src = getattr(mj_data, name).astype(np.float32)
-                dst.assign(src.reshape(dst.numpy().shape))
+            src = getattr(mj_data, name)
+            dst.assign(wp.array(src, dtype=dst.dtype, shape=dst.shape))
         return self._uploaded_data
 
 

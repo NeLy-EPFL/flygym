@@ -17,7 +17,7 @@ from flygym.warp.rendering import (
     WarpCPURenderer,
     modify_world_for_batch_rendering,
 )
-from flygym.warp.vision import OmmatidiaRayTracer
+from flygym.warp.vision import EyeRayTracer
 from flygym.warp.utils import (
     wp_scatter_indexed_cols_2d,
     wp_gather_indexed_cols_2d,
@@ -461,12 +461,10 @@ class GPUSimulation(Simulation):
             Warp array of shape ``(n_worlds, 2, n_ommatidia, 2)``. See
             `Simulation.get_ommatidia_readouts` for the last three dimensions.
         """
-        return self._get_ray_tracer(fly_name).render(self.mjw_data)
+        return self._get_ray_tracer(fly_name).render_ommatidia(self.mjw_data)
 
     @override
-    def get_raw_vision(
-        self, fly_name: str
-    ) -> Float[wp.array, "n_worlds n_cameras height width"]:
+    def get_raw_vision(self, fly_name: str) -> wp.array:
         """Render the fisheye-corrected images of the fly's eye cameras, for all
         parallel worlds.
 
@@ -485,23 +483,16 @@ class GPUSimulation(Simulation):
         return self._get_ray_tracer(fly_name).render_images(self.mjw_data)
 
     @override
-    def _get_ray_tracer(self, fly_name: str) -> OmmatidiaRayTracer:
-        internal_eye_camera_ids = self._get_eye_camera_ids(fly_name)
+    def _get_ray_tracer(self, fly_name: str) -> EyeRayTracer:
         self._init_retina(fly_name)
         if self.retina.render_method != "raytrace":
             raise NotImplementedError(
                 "GPUSimulation only supports ray-traced vision. Use "
                 "fly.add_vision(render_method='raytrace')."
             )
-        if fly_name not in self._ray_tracers:
-            self._ray_tracers[fly_name] = OmmatidiaRayTracer(
-                self.mj_model,
-                self.retina,
-                internal_eye_camera_ids,
-                mjw_model=self.mjw_model,
-                n_worlds=self.n_worlds,
-            )
-        return self._ray_tracers[fly_name]
+        return super()._get_ray_tracer(
+            fly_name, mjw_model=self.mjw_model, n_worlds=self.n_worlds
+        )
 
     @override
     def step(self) -> None:
