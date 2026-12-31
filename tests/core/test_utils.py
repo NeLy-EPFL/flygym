@@ -437,13 +437,18 @@ class TestWriteVideoFromFrames:
 @pytest.fixture(scope="module")
 def compiled_fly_model():
     """A minimal compiled MuJoCo model from a single fly (no world)."""
-    from flygym.anatomy import AxisOrder, JointPreset, Skeleton
+    from flygym.anatomy import (
+        AxisOrder,
+        JointPreset,
+        Skeleton,
+    )
     from flygym.compose.fly import NeuroMechFly
     from flygym.compose.pose import KinematicPosePreset
 
     pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(AxisOrder.YAW_PITCH_ROLL)
     skeleton = Skeleton(
-        axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=JointPreset.LEGS_ONLY
+        axis_order=AxisOrder.YAW_PITCH_ROLL,
+        joint_preset=JointPreset.LEGS_ONLY,
     )
     fly = NeuroMechFly(name="pc_fly")
     fly.add_joints(skeleton, neutral_pose=pose)

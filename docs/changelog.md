@@ -2,13 +2,39 @@
 
 ## Version 2.1.2
 
+!!! danger "API-breaking changes"
+
+    - **Default NeuroMechFly body**: `NeuroMechFly()` now builds the `rev2026` body. Its segment and DoF names differ from those of the previous default: each `*_trochanterfemur` segment is replaced by `*_trochanter` and `*_femur`, the coxa-trochanterfemur DoFs become coxa-trochanter DoFs, and the trochanterfemur-tibia DoF becomes the femur-tibia DoF. The eye cameras also changed (172° field of view, 1024 × 1024 px, instead of 157° and 512 × 450 px). Pass `body_version="wangchen2023"` to keep the previous body. See [Migrating code to `rev2026`](body_versions.md#migrating-code-to-rev2026).
+    - **Anatomy presets and constants**: the anatomy presets and constants in `flygym.anatomy` without a qualifier now describe the default body (`NeuroMechFly(body_version="rev2026")`), which has separate trochanter and femur segments. `JointPreset`, `ContactBodiesPreset`, `LEG_LINKS`, `ALL_CONNECTED_SEGMENT_PAIRS` and `ALL_SEGMENT_NAMES`, as well as preset strings such as `Skeleton(joint_preset="legs_only")`, previously referred to the fused trochanterfemur anatomy. For the fused anatomy (`body_version="wangchen2023"`), use `FusedTrochanterFemurJointPreset`, `FusedTrochanterFemurContactBodiesPreset`, `LEG_LINKS_FUSED_TROCHANTERFEMUR`, `ALL_CONNECTED_SEGMENT_PAIRS_FUSED_TROCHANTERFEMUR` and `ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR`. Contact preset strings passed to `world.add_fly()` are still resolved against the fly's own preset class. The `SeparateTrochanterFemur*` and `*_SEPARATE_TROCHANTERFEMUR` names added in 2.1.1 are deprecated aliases of the unqualified names and emit a `DeprecationWarning`.
+
+### Additions
+- Added an updated NeuroMechFly body, `rev2026`, and `NeuroMechFly(body_version=...)` to choose between it and the older body in the NeuroMechFly v2 paper, `"wangchen2023"`. `rev2026` has closed, repaired micro-CT meshes, legs pulled in to the scanned cuticle, eyes in their scanned seat, flattened wings rescaled to real flies' size, an abdomen girth measured in recordings, exactly symmetric midline parts, separate trochanter and femur segments, and front-knee and tarsal pivots moved to the joints' geometric centers. File path arguments of `NeuroMechFly` now default to the files of the selected body version. See the new page [NeuroMechFly body versions](body_versions.md).
+- Added `KinematicPosePreset.NEUTRAL_FREE` and `KinematicPosePreset.NEUTRAL_TETHERED`, the standing poses of free and tethered flies, measured from tracked flies for the `rev2026` body. `KinematicPosePreset.NEUTRAL` still works on `rev2026` (its DoF names are renamed automatically).
+- The `rev2026` body has claws and pulvilli from flybody ([Vaxenburg et al., 2025](https://doi.org/10.1038/s41586-025-09029-4)) on each `*_tarsus5` segment. They are visual only (no mass, no contacts) and are stored in the new `BaseFly.bodyseg_to_mjcfvisualgeom`; `colorize()` covers them.
+- Added `NeuroMechFly(eye_map="zhao2025")`, a compound eye map with 857 ommatidia per eye placed along the optical axes measured by [Zhao et al. (2025)](https://doi.org/10.1038/s41586-025-09276-5), fitted to the `rev2026` eye. It is provided by the separate GPL-3.0 package `flygym-zhao2025-eyemap`, installed with the new optional dependency `pip install "flygym[zhao2025-eyemap]"`. The approach follows [#310](https://github.com/NeLy-EPFL/flygym/pull/310) (thanks @et22).
+- Eye map files can contain a separate map for the right eye (`ommatidia_id_map_right`). The pooling and visualization methods of `Retina` take an `eye` argument. `Retina` also takes `vision_config_path` and `eye_map_path` instead of reading the `wangchen2023` files by hard-coded path; without them, it still uses the `wangchen2023` files, which match the eye cameras of `FlyBody` and the musculoskeletal fly.
+- Added ray-traced vision, enabled with `NeuroMechFly.add_vision(render_method="raytrace")` (also for `FlyBody`). It casts rays from each ommatidium instead of averaging the pixels of one image per eye. `rays_per_ommatidia` and `ommatidia_fwhm` set the number of rays and the width of each ommatidium's receptive field. It requires the `warp` extra and is the most accurate with `eye_map="zhao2025"`. See the new tutorial _9. Vision_.
+- `GPUSimulation` supports `get_ommatidia_readouts()` and `get_raw_vision()` for all parallel worlds with ray-traced vision.
+- `convert_pose_axis_order()` takes a `fly_class` argument to convert poses of other fly models.
+
 ### Changes
+- `GPUSimulation.get_ommatidia_readouts()` and `GPUSimulation.get_raw_vision()` now raise a `NotImplementedError` with the default `render_method="camera"`. Previously, they silently used a CPU-side state that is not updated during GPU simulation.
+- `Simulation` builds the retina from the vision config and eye map of the fly it simulates, and pools each eye's image with that eye's map. It raises an error if flies in the same simulation need different retinas.
+- `download_all_assets()` also downloads the `rev2026` meshes.
+- The locomotion examples in `flygym_demo.complex_terrain` (tutorials 4a–4d and the NeuroMechFly Live game) and the GPU benchmark in `flygym_demo.benchmark` keep using the `wangchen2023` body, on which their preprogrammed steps, controller parameters and reference timings were obtained. `scripts/export_model_for_flexik.py` also keeps it. The interactive viewers (`scripts/launch_interactive_viewer.py` and the browser viewer) and the other tutorials use the `rev2026` body.
+- `MotionSnippet.get_joint_angles()` accepts the DoFs of either body version (the recording uses the fused trochanterfemur names).
 - `Simulation.reset()` and `GPUSimulation.reset()` now recompute derived quantities (body and camera poses, site positions, ...) from the reset state, like `forward()`. Previously, these were stale until the first step, so for example vision queried right after a reset rendered from wrong camera poses.
 - Allowed Pillow 13 (`pillow>=11,<14`).
 
 ### Bug fixes
+- Fixed `WarpGPUBatchRenderer` raising a `KeyError` when rendering only some of the cameras in the model, e.g. the tracking camera of a fly with vision.
 - Fixed `get_bodysegment_contact_forces` ignoring all but the last geom of multi-geom segments (FlyBody, musculoskeletal) (#294, #331).
 - Fixed FlyBody's air `density` and `viscosity` being left in cm units, which made the air 1000 times too dense and 10 times too viscous. FlyBody now falls and moves faster.
+- Fixed the fisheye correction of `Retina` folding pixels beyond its valid radius back onto mirrored copies of the raw image; these pixels are now out of bounds (black). With the `wangchen2023` eye cameras, all such pixels were already outside the raw image, so their outputs are unchanged.
+- Fixed `scripts/dev/simplify_meshes.py` flattening interior vertices near the midplane when mirroring midline meshes; it now only snaps the seam vertices to the midplane.
+
+### Housekeeping
+- Added `THIRD_PARTY_NOTICES.md`, which covers the material FlyGym includes from flybody and the separately licensed `zhao2025` eye map, and flybody's license file. Both files are included in the published packages.
 
 ### Contributors
 @sibocw, @Jeevash23, @@omnilink-tech

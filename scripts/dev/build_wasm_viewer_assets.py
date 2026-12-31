@@ -45,9 +45,9 @@ from pathlib import Path
 import mujoco as mj
 import yaml
 
-from flygym import assets_dir
 from flygym.anatomy import (
     ALL_SEGMENT_NAMES,
+    LEGS,
     ActuatedDOFPreset,
     AxisOrder,
     ContactBodiesPreset,
@@ -60,6 +60,7 @@ from flygym.compose import (
     KinematicPosePreset,
     NeuroMechFly,
 )
+from flygym.compose.fly.neuromechfly import BODY_VERSIONS, TARSUS5_VISUAL_PARTS
 from flygym.utils.math import Rotation3D
 
 # --- repo paths -------------------------------------------------------------
@@ -68,12 +69,13 @@ OUT_DIR = REPO_ROOT / "wasm/viewer/assets"
 MODEL_DIR = OUT_DIR / "model"
 
 # --- body config: must mirror scripts/launch_interactive_viewer.py ----------
+BODY_VERSION = "rev2026"
 JOINT_PRESET = JointPreset.ALL_BIOLOGICAL
 AXIS_ORDER = AxisOrder.YAW_PITCH_ROLL
 ACTUATED_DOFS = ActuatedDOFPreset.LEGS_ACTIVE_ONLY
 ACTUATOR_TYPE = ActuatorType.POSITION
 ACTUATOR_POSITION_GAIN = 20.0
-NEUTRAL_POSE = KinematicPosePreset.NEUTRAL
+NEUTRAL_POSE = KinematicPosePreset.NEUTRAL_FREE
 SPAWN_POSITION = (0, 0, 0.8)  # xyz in mm
 SPAWN_ROTATION = Rotation3D("quat", (1, 0, 0, 0))  # wxyz quaternion
 CONTACT_BODIES = ContactBodiesPreset.LEGS_THORAX_ABDOMEN_HEAD
@@ -105,7 +107,7 @@ def build_model() -> mj.MjModel:
     script does, export it to a self-contained MJCF under ``MODEL_DIR``, and
     return the model reloaded standalone (what the browser's ``mj_loadXML``
     sees)."""
-    fly = NeuroMechFly()
+    fly = NeuroMechFly(body_version=BODY_VERSION)
     skeleton = Skeleton(joint_preset=JOINT_PRESET, axis_order=AXIS_ORDER)
     fly.add_joints(skeleton, NEUTRAL_POSE)
 
@@ -248,8 +250,10 @@ def segment_colors() -> dict[str, list[float]]:
     wings keep their 0.3 transparency). Wildcards in ``apply_to`` match segment
     names as in flygym.colorize().
     """
-    with open(assets_dir / "model/neuromechfly/visuals.yaml") as fh:
+    with open(BODY_VERSIONS[BODY_VERSION].visuals_config_path) as fh:
         vis = yaml.safe_load(fh)
+    # Visual-only parts (claws, pulvilli) have their own colors
+    part_names = [f"{leg}_{part}" for leg in LEGS for part in TARSUS5_VISUAL_PARTS]
     colors: dict[str, list[float]] = {}
     for params in vis.values():
         rgba = params["material"].get("rgba", [1, 1, 1, 1])
@@ -266,7 +270,7 @@ def segment_colors() -> dict[str, list[float]]:
             rgb = rgba[:3]
         patterns = params["apply_to"]
         for pattern in [patterns] if isinstance(patterns, str) else patterns:
-            for seg in fnmatch.filter(ALL_SEGMENT_NAMES, pattern):
+            for seg in fnmatch.filter([*ALL_SEGMENT_NAMES, *part_names], pattern):
                 colors[seg] = [round(float(c), 4) for c in (*rgb, alpha)]
     return colors
 

@@ -18,7 +18,12 @@ if platform.system() == "Linux":
 import pytest
 
 
-from flygym.anatomy import AxisOrder, JointPreset, ActuatedDOFPreset, Skeleton
+from flygym.anatomy import (
+    AxisOrder,
+    JointPreset,
+    ActuatedDOFPreset,
+    Skeleton,
+)
 from flygym.compose.fly import NeuroMechFly, ActuatorType
 from flygym.compose.world import FlatGroundWorld, TetheredWorld
 from flygym.compose.pose import KinematicPosePreset
@@ -59,7 +64,8 @@ def neutral_pose():
 
 @pytest.fixture(scope="module")
 def skeleton_ypr():
-    """Legs-only skeleton with YAW_PITCH_ROLL axis order."""
+    """Legs-only skeleton with YAW_PITCH_ROLL axis order, for the default
+    NeuroMechFly body version (separate trochanter and femur)."""
     return Skeleton(
         axis_order=AxisOrder.YAW_PITCH_ROLL,
         joint_preset=JointPreset.LEGS_ONLY,

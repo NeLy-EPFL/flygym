@@ -1,42 +1,50 @@
-"""Regenerate the bundled simplified NeuroMechFly meshes from the fullsize set.
+"""Regenerate the bundled simplified NeuroMechFly meshes from the fullsize sets.
 
-This is a maintenance/dev script, not part of the runtime package. It reads the
-high-resolution ``fullsize`` NeuroMechFly meshes and writes decimated copies (at
-most ``MAX_FACES`` faces each) into
-``assets/model/neuromechfly/meshes/simplified_max2000faces/``. That simplified set
-is the default mesh resolution and *is* shipped with the package (tracked in git),
-so re-running this script and committing its output is how the bundled meshes are
-updated.
+This is a maintenance/dev script, not part of the runtime package. For every body
+version in `flygym.compose.fly.neuromechfly.BODY_VERSIONS`, it reads the
+high-resolution fullsize meshes and writes decimated copies (at most `MAX_FACES` faces
+each) into `meshes/simplified_max2000faces/` in the model folder of that version. The
+simplified sets are the default mesh resolution and *are* shipped with the package
+(tracked in git), so re-running this script and committing its output is how the
+bundled meshes are updated.
 
-The fullsize meshes are **not** in the repo -- they are hosted on S3 and pulled
-into the local cache on demand via ``flygym.utils.assets.lazy_load_asset_dir``.
+The fullsize meshes are **not** in the repo: they are hosted on S3 and pulled into the
+local cache on demand via `flygym.utils.assets_lazy_loading.lazy_load_asset_dir`.
 
-To publish a NEW version of the meshes:
+To publish a NEW version of the meshes of a body version:
 
-1. Upload the new fullsize meshes to the S3 bucket under a fresh versioned
-   directory, e.g. ``flygym_assets/neuromechfly_fullsize_meshes_<YYYYMMDD><x>/``
-   (the bucket uses immutable, dated directories so existing releases keep
-   working).
-2. Bump ``NEUROMECHFLY_FULLSIZE_MESH_DIR`` in
-   ``flygym/compose/fly/neuromechfly.py`` to the new directory name.
-3. Re-run this script to regenerate the simplified meshes from the new fullsize
-   set, then commit the updated ``simplified_max2000faces/`` directory.
+1. Upload the new fullsize meshes to the S3 bucket under a fresh versioned name, using
+   `scripts/dev/make_tar_for_lazy_loaded_assets.sh` (the bucket uses immutable, dated
+   names so existing releases keep working).
+2. Point `fullsize_mesh_dir` of the body version to the new name in
+   `flygym/compose/fly/neuromechfly.py`.
+3. Re-run this script to regenerate the simplified meshes from the new fullsize set,
+   then commit the updated `simplified_max2000faces/` directory.
 
-Remember to update ``metadata.yaml`` and, if applicable ``README`` files before
-uploading data to the S3 bucket.
+Remember to update `metadata.yaml` and, if applicable, `README` files before uploading
+data to the S3 bucket.
+
+Midline meshes (`c_*`) are simplified with `mirror_by_xzplane=True`, which assumes
+they are symmetric about y = 0 of their segment frames. This holds for both mesh
+sets: in `wangchen2023` up to offsets below 10 um, in `rev2026` exactly
+(the midline meshes were recentered when they were exported).
 
 Usage:
     python scripts/dev/simplify_meshes.py
 """
 
 import shutil
+from pathlib import Path
 from dataclasses import dataclass, field
 
 import trimesh
 import numpy as np
 import pandas as pd
 
-from flygym import assets_dir
+from flygym.compose.fly.neuromechfly import BODY_VERSIONS
+from flygym.utils.assets_lazy_loading import lazy_load_asset_dir
+
+MAX_FACES = 2000
 
 
 def simplify_mesh(
@@ -81,9 +89,12 @@ def _simplify_with_mirror(mesh: trimesh.Trimesh, max_faces: int) -> trimesh.Trim
     # Simplify the half
     half_simplified = half.simplify_quadric_decimation(face_count=max_faces // 2)
 
-    # Snap any seam vertices that drifted slightly off y=0 back to the plane
-    seam_mask = np.abs(half_simplified.vertices[:, 1]) < 1e-4
-    half_simplified.vertices[seam_mask, 1] = 0.0
+    # Decimation moves seam vertices (on the open boundary at y = 0) off the plane.
+    # Snap them back so that the two halves can be stitched. Only boundary vertices
+    # are snapped: interior vertices close to the plane must keep their position.
+    edges, counts = np.unique(half_simplified.edges_sorted, axis=0, return_counts=True)
+    seam_vertex_ids = np.unique(edges[counts == 1])
+    half_simplified.vertices[seam_vertex_ids, 1] = 0.0
 
     # Mirror across XZ plane (negate Y), flip winding to match
     mirrored = half_simplified.copy()
@@ -171,24 +182,20 @@ def mesh_similarity(
     )
 
 
-if __name__ == "__main__":
-    from flygym.utils.assets_lazy_loading import lazy_load_asset_dir
-    from flygym.compose.fly.neuromechfly import NEUROMECHFLY_FULLSIZE_MESH_DIR
+def simplify_mesh_set(fullsize_dir: Path, simplified_dir: Path) -> None:
+    """Simplify all STL meshes in a folder and write a metadata CSV next to them.
 
-    # The fullsize meshes are hosted on S3, not shipped with the package; pull
-    # them into the local cache if they are not already present.
-    MESH_DIR_FULLSIZE = lazy_load_asset_dir(NEUROMECHFLY_FULLSIZE_MESH_DIR)
-    MAX_FACES = 2000
-    MESH_DIR_REDUCED = (
-        assets_dir / f"model/neuromechfly/meshes/simplified_max{MAX_FACES}faces/"
-    )
-
-    MESH_DIR_REDUCED.mkdir(exist_ok=True, parents=True)
+    Args:
+        fullsize_dir: Folder with the fullsize STL meshes.
+        simplified_dir: Folder to write the simplified meshes and
+            `simplification_metadata.csv` to.
+    """
+    simplified_dir.mkdir(exist_ok=True, parents=True)
 
     # Load all meshes
     meshes_orig = {}
     rows = []
-    for path in sorted(MESH_DIR_FULLSIZE.glob("*.stl")):
+    for path in sorted(fullsize_dir.glob("*.stl")):
         name = path.stem
         mesh = trimesh.load_mesh(path)
         meshes_orig[name] = mesh
@@ -211,7 +218,7 @@ if __name__ == "__main__":
     df["pct_mse"] = np.nan
     df["pct_hausdorff_dist"] = np.nan
     for name, mesh in meshes_orig.items():
-        output_path = MESH_DIR_REDUCED / f"{name}.stl"
+        output_path = simplified_dir / f"{name}.stl"
         if len(mesh.faces) > MAX_FACES:
             print(f"Simplifying {name}")
             mirror_by_xzplane = name.startswith("c_")
@@ -229,18 +236,27 @@ if __name__ == "__main__":
             # simplified set is self-contained: the fullsize meshes are no longer
             # shipped, so there is nothing to fall back to at load time.
             print(f"Copying {name} verbatim (already <= {MAX_FACES} faces)")
-            shutil.copy2(MESH_DIR_FULLSIZE / f"{name}.stl", output_path)
+            shutil.copy2(fullsize_dir / f"{name}.stl", output_path)
     total_faces_reduced = df["n_faces_reduced"].sum()
     df["n_faces_reduced"][df["pct_mean_dist"].isna()] = np.nan
     df["face_pct_of_total_reduced"] = df["n_faces_reduced"] / total_faces_reduced * 100
     print(df)
     print()
 
-    print(f"Simplified meshes saved to {MESH_DIR_REDUCED}")
+    print(f"Simplified meshes saved to {simplified_dir}")
     print(f"Total faces before reduction: {total_faces_orig}")
     print(f"Total faces after reduction: {total_faces_reduced}")
     pct_reduced = (total_faces_orig - total_faces_reduced) / total_faces_orig * 100
     print(f"Overall pct reduced: {pct_reduced:.2f}%")
 
-    metadata_path = MESH_DIR_REDUCED / "simplification_metadata.csv"
+    metadata_path = simplified_dir / "simplification_metadata.csv"
     df.reset_index().to_csv(metadata_path, index=False)
+
+
+if __name__ == "__main__":
+    for body_version, spec in BODY_VERSIONS.items():
+        print(f"===== {body_version} =====")
+        simplify_mesh_set(
+            fullsize_dir=lazy_load_asset_dir(spec.fullsize_mesh_dir),
+            simplified_dir=spec.mesh_basedir / f"simplified_max{MAX_FACES}faces",
+        )

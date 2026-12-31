@@ -169,12 +169,16 @@ def test_default_neuromechfly_needs_no_download(monkeypatch):
 
 def _remote_mesh_dirs():
     """The versioned S3 sub-prefix each model pulls its large meshes from."""
-    from flygym.compose.fly.neuromechfly import NEUROMECHFLY_FULLSIZE_MESH_DIR
+    from flygym.compose.fly.neuromechfly import (
+        NEUROMECHFLY_FULLSIZE_MESH_DIR,
+        NEUROMECHFLY_REV2026_FULLSIZE_MESH_DIR,
+    )
     from flygym.compose.fly.flybody import FLYBODY_FULLSIZE_MESH_DIR
     from flygym.compose.fly.musculoskeletal import MUSCULOSKELETAL_MESH_DIR
 
     return {
         "neuromechfly_fullsize": NEUROMECHFLY_FULLSIZE_MESH_DIR,
+        "neuromechfly_rev2026_fullsize": NEUROMECHFLY_REV2026_FULLSIZE_MESH_DIR,
         "flybody_fullsize": FLYBODY_FULLSIZE_MESH_DIR,
         "musculoskeletal": MUSCULOSKELETAL_MESH_DIR,
     }

@@ -1,0 +1,310 @@
+# NeuroMechFly rev2026 rigging: each body's position (mm) and orientation (w, x, y, z)
+# in its parent, and its mass, with separate trochanter and femur bodies.
+#
+# Derived from neuromechfly/rigging_separate_trochanterfemur.yaml by moving the
+# front knee (lf_tibia, rf_tibia) and tarsal (*_tarsus1 to *_tarsus5) pivots as in
+# NeLy-EPFL/neuromechfly-model (data/knee_pivots.yaml, data/tarsal_pivots.yaml,
+# commit 09150af): each pivot moves to the joint's geometric center (the center of
+# the femur's rounded end; the center of each tarsomere where it enters its parent),
+# and the next joint in the leg moves back by the same amount, so a straight leg is
+# unchanged. The rev2026 meshes are expressed in these frames.
+c_thorax:
+  pos: [0.496, 0.0, 1.3]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 0.000307
+c_head:
+  pos: [0.0287, 0.0, 0.000698]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 9.46e-05
+c_rostrum:
+  pos: [0.43, 0.0, -0.274]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.82e-05
+c_haustellum:
+  pos: [-0.371, 0.0, -0.0196]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 8.09e-06
+c_abdomen12:
+  pos: [-0.862, 0.0, 0.0]
+  quat: [0.991, 0.0, -0.131, 0.0]
+  mass: 8.57e-05
+c_abdomen3:
+  pos: [-0.326, 0.0, 0.04]
+  quat: [0.999, 0.0, -0.043, 0.0]
+  mass: 0.000107
+c_abdomen4:
+  pos: [-0.208, 0.0, 0.025]
+  quat: [0.999, 0.0, 0.043, 0.0]
+  mass: 9.75e-05
+c_abdomen5:
+  pos: [-0.174, 0.0, 0.009]
+  quat: [1.0, 0.0, 0.009, 0.0]
+  mass: 9.7e-05
+c_abdomen6:
+  pos: [-0.228, 0.0, 0.009]
+  quat: [1.0, 0.0, 0.009, 0.0]
+  mass: 6.27e-05
+l_eye:
+  pos: [0.231, -9.31e-10, 0.017]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.25e-05
+l_pedicel:
+  pos: [0.429, 0.086, 0.083]
+  quat: [0.9623, 0.2613, 0.0729, -0.0194]
+  mass: 8.66e-07
+l_funiculus:
+  pos: [0.051, -0.000563, -0.0441]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.1e-06
+l_arista:
+  pos: [0.0198, 0.0539, -0.0683]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.1e-07
+l_haltere:
+  pos: [-0.806, 0.214, -0.149]
+  quat: [0.946, 0.124, 0.039, 0.298]
+  mass: 1.42e-06
+l_wing:
+  pos: [-0.674, 0.395, 0.081]
+  quat: [0.649, 0.036, -0.065, 0.757]
+  mass: 2.5e-06
+r_eye:
+  pos: [0.231, 9.31e-10, 0.017]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.09e-05
+r_pedicel:
+  pos: [0.429, -0.086, 0.083]
+  quat: [0.9623, -0.2613, 0.0729, 0.0194]
+  mass: 8.62e-07
+r_funiculus:
+  pos: [0.051, 0.000563, -0.0441]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.1e-06
+r_arista:
+  pos: [0.0198, -0.0539, -0.0683]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.1e-07
+r_haltere:
+  pos: [-0.806, -0.214, -0.149]
+  quat: [0.946, -0.124, 0.039, -0.298]
+  mass: 1.42e-06
+r_wing:
+  pos: [-0.674, -0.395, 0.081]
+  quat: [0.649, -0.036, -0.065, -0.757]
+  mass: 2.5e-06
+lf_coxa:
+  pos: [-0.161, 0.172, -0.23]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 4.52e-06
+lf_trochanter:
+  pos: [-0.00181, -0.00172, -0.365]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 7.35180e-07
+lf_femur:
+  pos: [0.0, 0.042, -0.129]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 5.55480e-06
+lf_tibia:
+  pos: [0.014018, -0.04349, -0.59599]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.07e-06
+lf_tarsus1:
+  pos: [-0.016974, -0.000445, -0.540002]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 4.65e-07
+lf_tarsus2:
+  pos: [0.013577, -0.002741, -0.216037]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.09e-07
+lf_tarsus3:
+  pos: [0.000872, -0.002977, -0.146394]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.19e-07
+lf_tarsus4:
+  pos: [-0.008686, -0.001231, -0.100051]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 9.27e-08
+lf_tarsus5:
+  pos: [0.003635, -0.001377, -0.083504]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.15e-07
+lm_coxa:
+  pos: [-0.557, 0.125, -0.482]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.6e-06
+lm_trochanter:
+  pos: [-0.000216, 0.000149, -0.181]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 8.13140e-07
+lm_femur:
+  pos: [0.036, -0.028, -0.109]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 5.66690e-06
+lm_tibia:
+  pos: [-0.036971, 0.028055, -0.675]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.86e-06
+lm_tarsus1:
+  pos: [-0.0191182, 0.009576, -0.721603]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 5.25e-07
+lm_tarsus2:
+  pos: [0.009948, 0.0013, -0.260604]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.35e-07
+lm_tarsus3:
+  pos: [0.0105459, -0.002031, -0.152286]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.18e-07
+lm_tarsus4:
+  pos: [-0.007517, 2.5e-05, -0.10336]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 6.84e-08
+lm_tarsus5:
+  pos: [0.003007, 0.0020226, -0.052907]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.14e-07
+lh_coxa:
+  pos: [-0.784, 0.087, -0.497]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.56e-06
+lh_trochanter:
+  pos: [-0.000177, -0.000227, -0.199]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 6.03930e-07
+lh_femur:
+  pos: [0.025, 0.026, -0.125]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 8.14610e-06
+lh_tibia:
+  pos: [-0.024892, -0.025706, -0.711]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 3.37e-06
+lh_tarsus1:
+  pos: [-0.0214359, 0.015758, -0.725437]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.04e-06
+lh_tarsus2:
+  pos: [0.0112339, -0.007073, -0.328635]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 3.52e-07
+lh_tarsus3:
+  pos: [-0.003846, 0.001222, -0.178022]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.35e-07
+lh_tarsus4:
+  pos: [0.004018, 0.001938, -0.086074]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 9.01e-08
+lh_tarsus5:
+  pos: [0.001833, -0.0042874, -0.075759]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.25e-07
+rf_coxa:
+  pos: [-0.161, -0.172, -0.23]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 4.52e-06
+rf_trochanter:
+  pos: [-0.00181, 0.00172, -0.365]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 7.35180e-07
+rf_femur:
+  pos: [0.0, -0.042, -0.129]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 5.55480e-06
+rf_tibia:
+  pos: [0.014018, 0.04349, -0.59599]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.07e-06
+rf_tarsus1:
+  pos: [-0.016974, 0.000445, -0.540002]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 4.65e-07
+rf_tarsus2:
+  pos: [0.013577, 0.002741, -0.216037]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.09e-07
+rf_tarsus3:
+  pos: [0.000872, 0.002977, -0.146394]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.19e-07
+rf_tarsus4:
+  pos: [-0.008686, 0.001231, -0.100051]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 9.27e-08
+rf_tarsus5:
+  pos: [0.003635, 0.001377, -0.083504]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.15e-07
+rm_coxa:
+  pos: [-0.557, -0.125, -0.482]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.6e-06
+rm_trochanter:
+  pos: [-0.000216, -0.000149, -0.181]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 8.13140e-07
+rm_femur:
+  pos: [0.036, 0.028, -0.109]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 5.66690e-06
+rm_tibia:
+  pos: [-0.036971, -0.028055, -0.675]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.86e-06
+rm_tarsus1:
+  pos: [-0.0191182, -0.009576, -0.721603]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 5.25e-07
+rm_tarsus2:
+  pos: [0.009948, -0.0013, -0.260604]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.35e-07
+rm_tarsus3:
+  pos: [0.0105459, 0.002031, -0.152286]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.18e-07
+rm_tarsus4:
+  pos: [-0.007517, -2.5e-05, -0.10336]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 6.84e-08
+rm_tarsus5:
+  pos: [0.003007, -0.0020226, -0.052907]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.14e-07
+rh_coxa:
+  pos: [-0.784, -0.087, -0.497]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 2.56e-06
+rh_trochanter:
+  pos: [-0.000177, 0.000227, -0.199]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 6.03930e-07
+rh_femur:
+  pos: [0.025, -0.026, -0.125]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 8.14610e-06
+rh_tibia:
+  pos: [-0.024892, 0.025706, -0.711]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 3.37e-06
+rh_tarsus1:
+  pos: [-0.0214359, -0.015758, -0.725437]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.04e-06
+rh_tarsus2:
+  pos: [0.0112339, 0.007073, -0.328635]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 3.52e-07
+rh_tarsus3:
+  pos: [-0.003846, -0.001222, -0.178022]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.35e-07
+rh_tarsus4:
+  pos: [0.004018, -0.001938, -0.086074]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 9.01e-08
+rh_tarsus5:
+  pos: [0.001833, 0.0042874, -0.075759]
+  quat: [1.0, 0.0, 0.0, 0.0]
+  mass: 1.25e-07

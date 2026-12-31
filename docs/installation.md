@@ -30,6 +30,12 @@
     pip install flygym[rl]
     ```
 
+    Add the `zhao2025-eyemap` optional dependency to simulate vision with the compound eye map built from Zhao et al. (2025)'s measured ommatidia (`NeuroMechFly(eye_map="zhao2025")`; see [NeuroMechFly body versions](body_versions.md#the-zhao2025-eye-map)). It installs the separate package `flygym-zhao2025-eyemap`, which is licensed under GPL-3.0:
+
+    ```sh
+    pip install "flygym[zhao2025-eyemap]"
+    ```
+
     You can combine multiple optional dependencies in one command. For example:
 
     ```sh
@@ -57,6 +63,8 @@
     ```sh
     uv sync --extra warp --extra dev --extra examples
     ```
+
+    Add `--extra rl` for reinforcement-learning training and `--extra zhao2025-eyemap` for the Zhao et al. (2025) compound eye map (GPL-3.0; see the pip instructions).
 
     !!! note
 
@@ -139,7 +147,7 @@
 
     !!! tip "GPU-accelerated tutorials"
 
-        The [GPU-accelerated simulation](tutorials/3_gpu_accelerated_simulation.ipynb) and [recording and rendering trajectories](tutorials/8_recording_and_rendering_trajectories.ipynb) tutorials use the `flygym.warp` backend, which requires a GPU. Before running them, switch Colab to a GPU runtime via *Runtime > Change runtime type > T4 GPU*. Their setup cells install the `warp` extra automatically.
+        The [GPU-accelerated simulation](tutorials/3_gpu_accelerated_simulation.ipynb), [recording and rendering trajectories](tutorials/8_recording_and_rendering_trajectories.ipynb), and [vision](tutorials/9_vision.ipynb) tutorials use the `flygym.warp` backend, which requires a GPU. Before running them, switch Colab to a GPU runtime via *Runtime > Change runtime type > T4 GPU*. Their setup cells install the `warp` extra automatically.
 
         On a GPU runtime, `pip` may warn that Colab's preinstalled `cudf`/`cuml` (RAPIDS) require `numba<0.62` while FlyGym installs a newer `numba`. This warning is harmless: the tutorials use MuJoCo Warp, not RAPIDS, so the upgraded `numba` does not affect them.
 

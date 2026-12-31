@@ -10,7 +10,12 @@ import mujoco as mj
 pytestmark = pytest.mark.warp
 wp = pytest.importorskip("warp")
 
-from flygym.anatomy import Skeleton, JointPreset, ActuatedDOFPreset, AxisOrder
+from flygym.anatomy import (
+    Skeleton,
+    JointPreset,
+    ActuatedDOFPreset,
+    AxisOrder,
+)
 from flygym.compose import (
     NeuroMechFly,
     ActuatorType,

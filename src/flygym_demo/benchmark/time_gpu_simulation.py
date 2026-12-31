@@ -13,13 +13,23 @@ from flygym.compose import (
     KinematicPosePreset,
     GeomFittingOption,
 )
-from flygym.anatomy import Skeleton, JointPreset, ActuatedDOFPreset, AxisOrder, JointDOF
+from flygym.anatomy import (
+    Skeleton,
+    FusedTrochanterFemurJointPreset,
+    ActuatedDOFPreset,
+    AxisOrder,
+    JointDOF,
+)
 from flygym.utils.math import Rotation3D
 from flygym_demo.spotlight_data import MotionSnippet
 
+# Benchmark on the wangchen2023 body so that timings stay comparable with earlier
+# FlyGym versions.
+BENCHMARK_BODY_VERSION = "wangchen2023"
+
 
 def make_model(
-    joints_preset=JointPreset.LEGS_ONLY,
+    joints_preset=FusedTrochanterFemurJointPreset.LEGS_ONLY,
     actuated_dofs_preset=ActuatedDOFPreset.LEGS_ACTIVE_ONLY,
     actuator_type=ActuatorType.POSITION,
     position_gain=50.0,
@@ -32,7 +42,9 @@ def make_model(
         geom_fitting_option = GeomFittingOption.ALL_TO_CAPSULES
     else:
         geom_fitting_option = GeomFittingOption.UNMODIFIED
-    fly = NeuroMechFly(geom_fitting_option=geom_fitting_option)
+    fly = NeuroMechFly(
+        body_version=BENCHMARK_BODY_VERSION, geom_fitting_option=geom_fitting_option
+    )
     axis_order = AxisOrder.YAW_PITCH_ROLL
 
     # Add joints
