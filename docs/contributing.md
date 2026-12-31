@@ -63,6 +63,19 @@ uv run pytest tests/ -m tutorial
       is unavailable (e.g. macOS/Windows CI), set `SKIP_RENDERING_TESTS=1` to skip
       them; on Linux they run via EGL/Mesa.
 
+## Building the documentation
+
+The site is built with [Zensical](https://zensical.org/) and configured in `zensical.toml`. To preview it locally:
+
+```bash
+uv run python scripts/dev/prepare_wasm.py  # only needed once, for the browser apps
+uv run zensical serve
+```
+
+- **Navigation** is defined by `nav` in `zensical.toml`. Add new pages there.
+- **Tutorial notebooks** live in `tutorials/` and are symlinked into `docs/tutorials/`. Add a symlink for each new notebook. Notebooks are not executed during the build, so run them first if you want outputs to appear.
+- **API reference** pages and their navigation entries are generated from the docstrings in `src/flygym`.
+
 ## Profiling
 
 The replay end-to-end test scripts double as performance-profiling targets. See the
