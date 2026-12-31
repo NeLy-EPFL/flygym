@@ -6,7 +6,7 @@
 
     **Migrating existing code**
 
-    - **High effort** if you have controllers or policies tuned on the previous default NeuroMechFly body and want to move them to the new `rev2026` body, or tuned on FlyBody, whose air density and viscosity were corrected. They may need retuning or retraining.
+    - **High effort** if you have controllers or policies tuned on the previous default NeuroMechFly body and want to move them to the new `rev2026` body, or tuned on FlyBody, which no longer simulates air drag by default, and whose air density and viscosity were corrected. Pass `FlyBody(enable_fluid_forces=True)` to simulate the air. They may need retuning or retraining.
     - **Medium effort** if you want to move to the `rev2026` body and your code or data refers to `trochanterfemur` segments or DoFs by name. These need to be [renamed](body_versions.md#migrating-code-to-rev2026).
     - **Low effort** if you want to keep the previous body: pass `body_version="wangchen2023"` and use the [`FusedTrochanterFemur*` presets](body_versions.md#migrating-code-to-rev2026). Also if you read vision from `GPUSimulation`, which now requires `add_vision(render_method="raytrace")`.
     - No change required otherwise. Note that `NeuroMechFly()` now builds the `rev2026` body, so results will differ even if your code runs as is.
@@ -37,7 +37,7 @@
 - `GPUSimulation` supports `get_ommatidia_readouts()` and `get_raw_vision()` for all parallel worlds with ray-traced vision.
 - `convert_pose_axis_order()` takes a `fly_class` argument to convert poses of other fly models.
 - `GPUSimulation` can now run the NoSlip solver, which MuJoCo Warp previously did not support. Pass `enable_noslip=True` to stop feet from slowly sliding on the ground, as in `Simulation`. It is disabled by default because it reduces throughput by about 45% with 1000 worlds.
-- `Simulation` and `GPUSimulation` take an `integrator` argument. `integrator="discrete"` selects MuJoCo's new [`discrete` integrator](https://mujoco.readthedocs.io/en/stable/computation/index.html#geintegration), which stays accurate at larger timesteps, together with its faster NoSlip variant (`primalnoslip`). With NeuroMechFly walking on flat ground, a timestep of 0.2 ms instead of 0.1 ms is about 2× faster at similar accuracy, and 0.5 ms is about 4× faster at some loss of accuracy. It does not speed up FlyBody, for which it is about 4× slower per step. The default integrator is unchanged.
+- `Simulation` and `GPUSimulation` take an `integrator` argument. `integrator="discrete"` selects MuJoCo's new [`discrete` integrator](https://mujoco.readthedocs.io/en/stable/computation/index.html#geintegration), which stays accurate at larger timesteps, together with its faster NoSlip variant (`primalnoslip`). With NeuroMechFly walking on flat ground, a timestep of 0.2 ms instead of 0.1 ms is about 2× faster at similar accuracy, and 0.5 ms is about 4× faster at some loss of accuracy. It is slow with fluid forces: with `FlyBody(enable_fluid_forces=True)`, each step takes about 4× longer than with the default integrator. The default integrator is unchanged.
 
 ### Changes
 - `GPUSimulation.get_ommatidia_readouts()` and `GPUSimulation.get_raw_vision()` now raise a `NotImplementedError` with the default `render_method="camera"`. Previously, they silently used a CPU-side state that is not updated during GPU simulation.
@@ -45,13 +45,14 @@
 - `download_all_assets()` also downloads the `rev2026` meshes.
 - The locomotion examples in `flygym_demo.complex_terrain` (tutorials 4a–4d and the NeuroMechFly Live game) and the GPU benchmark in `flygym_demo.benchmark` keep using the `wangchen2023` body, on which their preprogrammed steps, controller parameters and reference timings were obtained. `scripts/export_model_for_flexik.py` also keeps it. The interactive viewers (`scripts/launch_interactive_viewer.py` and the browser viewer) and the other tutorials use the `rev2026` body.
 - `MotionSnippet.get_joint_angles()` accepts the DoFs of either body version (the recording uses the fused trochanterfemur names).
+- `FlyBody` no longer simulates the forces of the air (drag and lift) by default. They are negligible for walking, and skipping them speeds up the simulation by about 6%, or about 3× with `integrator="discrete"`. Pass `FlyBody(enable_fluid_forces=True)` to simulate them, for example for flight.
 - `Simulation.reset()` and `GPUSimulation.reset()` now recompute derived quantities (body and camera poses, site positions, ...) from the reset state, like `forward()`. Previously, these were stale until the first step, so for example vision queried right after a reset rendered from wrong camera poses.
 - FlyGym now requires Pillow 13 (`pillow>=13,<14`), which fixes a series of vulnerabilities.
 
 ### Bug fixes
 - Fixed `WarpGPUBatchRenderer` raising a `KeyError` when rendering only some of the cameras in the model, e.g. the tracking camera of a fly with vision.
 - Fixed `get_bodysegment_contact_forces` ignoring all but the last geom of multi-geom segments (FlyBody, musculoskeletal) (#294, #331).
-- Fixed FlyBody's air `density` and `viscosity` being left in cm units, which made the air 1000 times too dense and 10 times too viscous. FlyBody now falls and moves faster.
+- Fixed FlyBody's air `density` and `viscosity` being left in cm units, which made the air 1000 times too dense and 10 times too viscous. FlyBody now falls and moves faster. This only matters with `enable_fluid_forces=True`.
 - Fixed the fisheye correction of `Retina` folding pixels beyond its valid radius back onto mirrored copies of the raw image; these pixels are now out of bounds (black). With the `wangchen2023` eye cameras, all such pixels were already outside the raw image, so their outputs are unchanged.
 - Fixed `scripts/dev/simplify_meshes.py` flattening interior vertices near the midplane when mirroring midline meshes; it now only snaps the seam vertices to the midplane.
 
