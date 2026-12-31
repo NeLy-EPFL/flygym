@@ -88,7 +88,7 @@
 - Fixed GPU benchmark and tutorial timings, which stopped the timer before queued GPU work finished and therefore overstated throughput by up to ~50% ([#311](https://github.com/NeLy-EPFL/flygym/pull/311); thanks @AdeliyaLeleytner).
 
 ### Housekeeping
-- Bumped MuJoCo and MuJoCo Warp versions to 3.16.
+- Bumped MuJoCo and MuJoCo Warp versions to 4.2. MuJoCo no longer provides prebuilt wheels for Intel Macs. If you upgrade an existing environment with `pip` rather than `uv`, run `pip uninstall -y mujoco` first, because MuJoCo 4.0 [split its Python package](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-0-0-november-6-2026).
 - FlyGym now supports Python 3.12 – 3.15. The `rl` extra is not yet installable on Python 3.15 because PyTorch does not ship wheels for it.
 - Updated Warp kernel type hints to the PEP 484-compliant `wp.array[dtype]` syntax and replaced string array dimensions with `TypeVar`s defined in `flygym.utils.typing` ([#304](https://github.com/NeLy-EPFL/flygym/pull/304)).
 - Unit tests can now run in parallel via `pytest-xdist` (`pytest -n auto`).

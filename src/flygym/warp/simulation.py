@@ -303,7 +303,7 @@ class GPUSimulation(Simulation):
             dim=(self.n_worlds, indices.size),
             inputs=[
                 self.mjw_data.xpos,
-                self.mjw_data.xmat,
+                self.mjw_data.xquat,
                 dst,
                 indices,
                 self._wp_body_relpos_by_fly[fly_name],
