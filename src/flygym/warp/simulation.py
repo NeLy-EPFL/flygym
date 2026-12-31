@@ -573,6 +573,7 @@ class GPUSimulation(Simulation):
                     self.mj_model, self.mj_data, self._neutral_keyframe_id
                 )
                 self.mjw_model, self.mjw_data = self._mj_structs_to_mjw_structs()
+                self._ray_tracers = {}
                 renderer_kwargs["mj_model"] = self.mj_model
             self.renderer = WarpGPUBatchRenderer(**renderer_kwargs)
         else:
