@@ -906,7 +906,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0,<3.0" },
     { name = "nvtx", marker = "extra == 'dev'", specifier = ">=0.2,<0.3" },
     { name = "pandas", marker = "extra == 'examples'", specifier = ">=3.0,<4.0" },
-    { name = "pillow", specifier = ">=11,<14" },
+    { name = "pillow", specifier = ">=13,<14" },
     { name = "properdocs", marker = "extra == 'dev'", specifier = ">=1.6.7,<2" },
     { name = "py-spy", marker = "extra == 'dev'", specifier = ">=0.4,<0.5" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0,<10.0" },
