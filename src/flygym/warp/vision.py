@@ -108,7 +108,6 @@ class EyeRayTracer:
         n_worlds: int = 1,
     ) -> None:
         self.n_worlds = n_worlds
-        self.rays_per_ommatidia = retina.rays_per_ommatidia
         self._retina = retina
         self._eye_camera_ids = [int(cam_id) for cam_id in eye_camera_ids]
         self._mj_model = mj_model
@@ -124,6 +123,7 @@ class EyeRayTracer:
         )
         # Only created if the user queries images, because it needs more memory
         self._image_context = None
+        self._is_pixel_visible = None
 
     def _create_context(
         self, origins: np.ndarray, directions: np.ndarray
@@ -198,7 +198,7 @@ class EyeRayTracer:
                 self._ommatidia_context.rgb_data,
                 self._ommatidia_context.rgb_adr,
                 self._pale_type_mask,
-                self.rays_per_ommatidia,
+                self._retina.rays_per_ommatidia,
             ],
             outputs=[readouts],
         )
