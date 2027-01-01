@@ -63,9 +63,9 @@
 - Added `THIRD_PARTY_NOTICES.md`, which covers the material FlyGym includes from flybody and the separately licensed `zhao2025` eye map, and flybody's license file. Both files are included in the published packages.
 
 ### Contributors
-@sibocw, @Jeevash23, @@omnilink-tech
+@sibocw, @tkclam, @Jeevash23, @omnilink-tech, @et22, @TorgemanTarak
 
-## Version 2.1.1
+## Version 2.1.1 (2026–10–24)
 
 ### Additions
 - Added `NeuroMechFlyWithSeparateTrochanterFemur`, a NeuroMechFly variant in which each leg's trochanter and femur are separate bodies (with separate meshes) rather than a single fused trochanterfemur body. This enables valid segmentation maps for these segments. We tentatively plan to make this the only supported NeuroMechFly body in FlyGym v3 ([#313](https://github.com/NeLy-EPFL/flygym/pull/313)).
@@ -93,6 +93,7 @@
 - Fixed GPU benchmark and tutorial timings, which stopped the timer before queued GPU work finished and therefore overstated throughput by up to ~50% ([#311](https://github.com/NeLy-EPFL/flygym/pull/311); thanks @AdeliyaLeleytner).
 
 ### Housekeeping
+- Bumped MuJoCo and MuJoCo Warp versions to 3.16.
 - FlyGym now supports Python 3.12 – 3.15. The `rl` extra is not yet installable on Python 3.15 because PyTorch does not ship wheels for it.
 - Updated Warp kernel type hints to the PEP 484-compliant `wp.array[dtype]` syntax and replaced string array dimensions with `TypeVar`s defined in `flygym.utils.typing` ([#304](https://github.com/NeLy-EPFL/flygym/pull/304)).
 - Unit tests can now run in parallel via `pytest-xdist` (`pytest -n auto`).
@@ -100,7 +101,7 @@
 ### Contributors
 @sibocw, @stimpfli, @AdeliyaLeleytner, @Cr0me1ve
 
-## Version 2.1.0
+## Version 2.1.0 (2026–06–24)
 
 !!! danger "API-breaking changes"
 
@@ -153,7 +154,7 @@
 - Fixed geom fitting that forced claw (tarsus5) geoms to capsules even when `UNMODIFIED` ([#274](https://github.com/NeLy-EPFL/flygym/issues/274)).
 - Fixed packaging so the `flygym` package's bundled assets (simplified meshes, poses, configs, and the musculoskeletal MJCF) are reliably shipped in the built wheel/sdist. They are now declared explicitly under `[tool.setuptools.package-data]` rather than relying on `include-package-data`, which silently included nothing on a clean build (no MANIFEST.in / setuptools-scm).
 
-### Housekeeping
+### Housekeeping (2026–05–21)
 - Switch from MkDocs to [ProperDocs](https://properdocs.org/), a fork of MkDocs 1.x.x that will continue to support for plugins like Material for MkDocs (see [this note](https://github.com/orgs/ProperDocs/discussions/33)).
 - Added packaging tests (`tests/core/test_packaging.py`) that build a wheel and assert every bundled asset is shipped (large lazily-downloaded meshes excluded), with `flygym_demo` assets checked separately.
 
