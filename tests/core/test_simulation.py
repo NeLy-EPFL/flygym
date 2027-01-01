@@ -43,6 +43,16 @@ class TestSimulationConstruction:
         with pytest.raises(ValueError, match="at least one fly"):
             Simulation(world)
 
+    def test_discrete_integrator(self, flat_world_with_fly):
+        sim = Simulation(flat_world_with_fly, timestep=5e-4, integrator="discrete")
+        assert sim.timestep == 5e-4
+        assert sim.mj_model.opt.integrator == mj.mjtIntegrator.mjINT_DISCRETE
+        assert sim.mj_model.opt.enableflags & mj.mjtEnableBit.mjENBL_PRIMALNOSLIP
+
+    def test_unknown_integrator_raises(self, flat_world_with_fly):
+        with pytest.raises(ValueError, match="Unknown integrator"):
+            Simulation(flat_world_with_fly, integrator="euler")
+
     def test_time_starts_at_zero_after_reset(self, simulation):
         simulation.reset()
         assert simulation.time == pytest.approx(0.0)

@@ -47,6 +47,13 @@ class GPUSimulation(Simulation):
         n_worlds: Number of parallel simulation instances.
         timestep: Physics timestep in seconds. If None, the model's compiled-in
             timestep (from ``mujoco_globals.yaml``) is used.
+        integrator: Numerical integrator: `"Euler"`, `"RK4"`, `"implicit"`,
+            `"implicitfast"` or `"discrete"`. If None, the model's compiled-in
+            integrator (from ``mujoco_globals.yaml``) is used. `"discrete"` treats
+            contact, joint and actuator stiffness implicitly, so it stays accurate at
+            larger timesteps, but it is slow for models with fluid forces, such as
+            `FlyBody(enable_fluid_forces=True)`. It also enables MuJoCo's
+            `primalnoslip` flag.
         max_constraints: Maximum number of constraints per world.
         max_contacts: Maximum number of contacts per world.
         solver_tolerance: Convergence tolerance of the constraint solver
@@ -77,6 +84,7 @@ class GPUSimulation(Simulation):
         n_worlds: int,
         *,
         timestep: float | None = None,
+        integrator: str | None = None,
         max_constraints: int = 500,
         max_contacts: int = 500,
         solver_tolerance: float | None = 1e-5,
@@ -84,10 +92,11 @@ class GPUSimulation(Simulation):
     ) -> None:
         if not enable_noslip:
             self._disable_noslip(world)
-        super().__init__(world)
         # Apply overrides to the CPU model before the GPU structs are built below, so
         # they propagate into the GPU-side model.
-        self._apply_option_overrides(timestep=timestep, tolerance=solver_tolerance)
+        super().__init__(world, timestep=timestep, integrator=integrator)
+        if solver_tolerance is not None:
+            self.mj_model.opt.tolerance = solver_tolerance
         self.n_worlds = n_worlds
         self.max_constraints = max_constraints
         self.max_contacts = max_contacts
@@ -570,10 +579,13 @@ class GPUSimulation(Simulation):
                     "Recompiling the model."
                 )
                 # Carry option overrides over to the recompiled model
-                timestep = self.mj_model.opt.timestep
-                tolerance = self.mj_model.opt.tolerance
+                option_overrides = {
+                    name: getattr(self.mj_model.opt, name)
+                    for name in ("timestep", "tolerance", "integrator", "enableflags")
+                }
                 self.mj_model, self.mj_data = self.world.compile()
-                self._apply_option_overrides(timestep=timestep, tolerance=tolerance)
+                for name, value in option_overrides.items():
+                    setattr(self.mj_model.opt, name, value)
                 self._neutral_keyframe_id = mj.mj_name2id(
                     self.mj_model, mj.mjtObj.mjOBJ_KEY, "neutral"
                 )
@@ -734,15 +746,6 @@ class GPUSimulation(Simulation):
             k: wp.array(v, dtype=wp.int32)
             for k, v in self._internal_siteids_by_fly.items()
         }
-
-    def _apply_option_overrides(
-        self, *, timestep: float | None, tolerance: float | None
-    ) -> None:
-        """Override options in `mj_model.opt`. None leaves an option unchanged."""
-        if timestep is not None:
-            self.mj_model.opt.timestep = timestep
-        if tolerance is not None:
-            self.mj_model.opt.tolerance = tolerance
 
     def _mj_structs_to_mjw_structs(self) -> tuple[mjw.Model, mjw.Data]:
         mjw_model = mjw.put_model(self.mj_model)
