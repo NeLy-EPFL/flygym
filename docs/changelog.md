@@ -45,6 +45,7 @@
 - The locomotion examples in `flygym_demo.complex_terrain` (tutorials 4a–4d and the NeuroMechFly Live game) and the GPU benchmark in `flygym_demo.benchmark` keep using the `wangchen2023` body, on which their preprogrammed steps, controller parameters and reference timings were obtained. `scripts/export_model_for_flexik.py` also keeps it. The interactive viewers (`scripts/launch_interactive_viewer.py` and the browser viewer) and the other tutorials use the `rev2026` body.
 - `MotionSnippet.get_joint_angles()` accepts the DoFs of either body version (the recording uses the fused trochanterfemur names).
 - `Simulation.reset()` and `GPUSimulation.reset()` now recompute derived quantities (body and camera poses, site positions, ...) from the reset state, like `forward()`. Previously, these were stale until the first step, so for example vision queried right after a reset rendered from wrong camera poses.
+- `GPUSimulation.mjw_data` no longer has `xmat`, `geom_xmat` and `site_xmat`, which were removed in MuJoCo Warp 4. Code that reads them directly should use the quaternions `xquat`, `geom_xquat` and `site_xquat` (in w, x, y, z order) instead. `cam_xmat` and the CPU-side `Simulation.mj_data` are not affected.
 - FlyGym now requires Pillow 13 (`pillow>=13,<14`), which fixes a series of vulnerabilities.
 
 ### Bug fixes
@@ -55,6 +56,7 @@
 - Fixed `scripts/dev/simplify_meshes.py` flattening interior vertices near the midplane when mirroring midline meshes; it now only snaps the seam vertices to the midplane.
 
 ### Housekeeping
+- Bumped MuJoCo and MuJoCo Warp versions to 4.2. See the installation notes on [upgrading with `pip`](installation.md#upgrading-with-pip) and on [Intel Macs](installation.md#intel-macs).
 - Switched the documentation site from ProperDocs and Material for MkDocs, which is reaching its end of life, to [Zensical](https://zensical.org/).
 - Added `THIRD_PARTY_NOTICES.md`, which covers the material FlyGym includes from flybody and the separately licensed `zhao2025` eye map, and flybody's license file. Both files are included in the published packages.
 
@@ -89,7 +91,6 @@
 - Fixed GPU benchmark and tutorial timings, which stopped the timer before queued GPU work finished and therefore overstated throughput by up to ~50% ([#311](https://github.com/NeLy-EPFL/flygym/pull/311); thanks @AdeliyaLeleytner).
 
 ### Housekeeping
-- Bumped MuJoCo and MuJoCo Warp versions to 4.2. Intel Macs need a [different installation method](installation.md#intel-macs). If you upgrade an existing environment with `pip` rather than `uv`, run `pip uninstall -y mujoco` first, because MuJoCo 4.0 [split its Python package](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-0-0-november-6-2026).
 - FlyGym now supports Python 3.12 – 3.15. The `rl` extra is not yet installable on Python 3.15 because PyTorch does not ship wheels for it.
 - Updated Warp kernel type hints to the PEP 484-compliant `wp.array[dtype]` syntax and replaced string array dimensions with `TypeVar`s defined in `flygym.utils.typing` ([#304](https://github.com/NeLy-EPFL/flygym/pull/304)).
 - Unit tests can now run in parallel via `pytest-xdist` (`pytest -n auto`).
