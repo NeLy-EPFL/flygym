@@ -3,8 +3,8 @@ import numpy as np
 import scipy.optimize
 from loguru import logger
 
-from flygym.anatomy import Skeleton, JointPreset, JointDOF, AxisOrder
-from flygym.compose import NeuroMechFly, KinematicPose
+from flygym.anatomy import Skeleton, BaseJointPreset, JointPreset, JointDOF, AxisOrder
+from flygym.compose import BaseFly, NeuroMechFly, KinematicPose
 
 
 def get_body_names(mj_model: mj.MjModel):
@@ -147,9 +147,10 @@ def qpos_to_kinematic_pose(
 def convert_pose_axis_order(
     pose: KinematicPose,
     target_axis_order: AxisOrder,
-    joint_preset: JointPreset = JointPreset.ALL_BIOLOGICAL,
+    joint_preset: BaseJointPreset = JointPreset.ALL_BIOLOGICAL,
     ref_fly_kwargs: dict = dict(),
     fitted_fly_kwargs: dict = dict(),
+    fly_class: type[BaseFly] = NeuroMechFly,
 ) -> KinematicPose:
     """Convert a `KinematicPose` to a different joint axis order.
 
@@ -160,19 +161,22 @@ def convert_pose_axis_order(
     Args:
         pose: Input pose to convert.
         target_axis_order: Axis order for the output pose.
-        joint_preset: Joint preset to use for both models.
-        ref_fly_kwargs: Extra kwargs passed to the reference `Fly`.
-        fitted_fly_kwargs: Extra kwargs passed to the target `Fly`.
+        joint_preset: Joint preset to use for both models. Must match the anatomy
+            of the flies (e.g. `FusedTrochanterFemurJointPreset` for
+            `NeuroMechFly` with `body_version="wangchen2023"`).
+        ref_fly_kwargs: Extra kwargs passed to the reference fly.
+        fitted_fly_kwargs: Extra kwargs passed to the target fly.
+        fly_class: Fly model class used for both models.
 
     Returns:
         A `KinematicPose` in the target axis order.
     """
-    ref_fly = NeuroMechFly(**ref_fly_kwargs)
+    ref_fly = fly_class(**ref_fly_kwargs)
     ref_skeleton = Skeleton(axis_order=pose.axis_order, joint_preset=joint_preset)
     ref_fly.add_joints(ref_skeleton, neutral_pose=pose)
     ref_mj_model, ref_mj_data = ref_fly.compile()
 
-    fitted_fly = NeuroMechFly(**fitted_fly_kwargs)
+    fitted_fly = fly_class(**fitted_fly_kwargs)
     fitted_skeleton = Skeleton(axis_order=target_axis_order, joint_preset=joint_preset)
     fitted_fly.add_joints(fitted_skeleton, neutral_pose=pose)
     fitted_mj_model, fitted_mj_data = fitted_fly.compile()

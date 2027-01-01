@@ -2,7 +2,7 @@ import warnings
 from os import PathLike
 from enum import Enum
 from fnmatch import filter as filter_with_wildcard
-from typing import Iterable, Any, override
+from typing import Iterable, Any, Literal, override
 
 import mujoco as mj
 import numpy as np
@@ -143,7 +143,16 @@ class BaseFly(BaseCompositionElement):
         bodyseg_to_mjcfbody:
             Maps body segments to MJCF body elements.
         bodyseg_to_mjcfgeom:
-            Maps body segments to MJCF geometry elements.
+            Maps body segments to lists of their MJCF geom elements. These geoms
+            carry the mass of the segment and its contacts.
+        bodyseg_to_mjcfvisualgeom:
+            Maps body segments to lists of additional, visual-only MJCF geom
+            elements (no mass, no contacts), e.g. the claws of NeuroMechFly. Only
+            segments that have such geoms are included.
+        eye_map_path:
+            Path to the compound eye map (`.npz` file with `ommatidia_id_map` and
+            `pale_mask`) used to simulate the retina of this fly. If None, the
+            default of `flygym.vision.retina.Retina` is used.
         jointdof_to_mjcfjoint:
             Maps joint DOFs to MJCF joint elements.
         anatomicaljoint_to_mjcfsites:
@@ -172,6 +181,7 @@ class BaseFly(BaseCompositionElement):
     BASE_SKELETON_CLASS = Skeleton
     CONTACT_BODIES_PRESET_CLASS = ContactBodiesPreset
     LEG_LINKS = LEG_LINKS
+    eye_map_path: PathLike | None = None
 
     def __init__(
         self,
@@ -193,13 +203,14 @@ class BaseFly(BaseCompositionElement):
         # MjSpec.attach() does not merge the child's <option>/<compiler> into the
         # parent, so these must be (re)applied to the world spec that gets compiled.
         self.mujoco_globals_path = mujoco_globals_path
-        set_mujoco_globals(self.mjcf_root, mujoco_globals_path)
+        self.apply_mujoco_globals(self.mjcf_root)
 
         self.skeleton: Skeleton | None = None
 
         self.bodyseg_to_mjcfmesh = {}
         self.bodyseg_to_mjcfbody = {}
         self.bodyseg_to_mjcfgeom = {}
+        self.bodyseg_to_mjcfvisualgeom = {}
         self.jointdof_to_mjcfjoint = {}
         self.jointdof_to_mjcfactuator_by_type = {ty: {} for ty in ActuatorType}
         self.leg_to_adhesionactuator = {}
@@ -207,6 +218,7 @@ class BaseFly(BaseCompositionElement):
         self.sensorname_to_mjcfsensor = {}
         self.cameraname_to_mjcfcamera = {}
         self.eyecameraname_to_mjcfcamera = {}
+        self.retina_options = {}
 
         self.jointdof_to_neutralangle = {}
         self.jointdof_to_neutralaction_by_type = {ty: {} for ty in ActuatorType}
@@ -234,6 +246,13 @@ class BaseFly(BaseCompositionElement):
         return self._name
 
     @override
+    def apply_mujoco_globals(self, spec: mj.MjSpec) -> None:
+        """Apply the fly's global MuJoCo settings (timestep, gravity, etc.) to a spec.
+
+        This is called for the fly's own spec and for that of the world it is added to.
+        """
+        set_mujoco_globals(spec, self.mujoco_globals_path)
+
     def compile(self) -> tuple[mj.MjModel, mj.MjData]:
         """Compile the fly on its own (e.g. for `preview_model` or `save_xml`).
 
@@ -577,7 +596,43 @@ class BaseFly(BaseCompositionElement):
             )
         return self.leg_to_adhesionactuator
 
-    def add_vision(self, draw_sensor_markers: bool = False) -> None:
+    def add_vision(
+        self,
+        draw_sensor_markers: bool = False,
+        *,
+        render_method: Literal["camera", "raytrace"] = "camera",
+        rays_per_ommatidia: int = 64,
+        ommatidia_fwhm: float = 5.7,
+    ) -> None:
+        """Add a camera to each eye and set how the compound eyes are simulated.
+
+        All flies whose vision is used in the same simulation must have the same retina
+        settings: the same vision config, eye map, `render_method`, `rays_per_ommatidia`
+        and `ommatidia_fwhm`. Otherwise, the simulation raises a `ValueError`.
+
+        Args:
+            draw_sensor_markers: If True, show a marker at each eye camera.
+            render_method: `"camera"` averages the pixels of an image rendered by
+                each eye camera. `"raytrace"` casts rays from each ommatidium. It
+                requires the `warp` extra, also works in `GPUSimulation`, and is the
+                most accurate with `NeuroMechFly(eye_map="zhao2025")`. See
+                `flygym.vision.retina.Retina`.
+            rays_per_ommatidia: Number of rays cast from each ommatidium. Only used
+                for `"raytrace"`.
+            ommatidia_fwhm: Width of the field of view of each ommatidium in degrees,
+                given as the Full Width at Half Maximum (FWHM) of its sensitivity. This
+                is also called the acceptance angle (Δρ). Only used for `"raytrace"`.
+                The default of 5.7° is based on
+                [Clark et al. (2011)](https://doi.org/10.1016/j.neuron.2011.05.023),
+                citing [Stavenga (2003)](https://pure.rug.nl/ws/files/6670631/2003JCompPhysiolAStavenga2.pdf).
+                Alternative reported values range from 7.70° to 9.47°. See
+                `flygym.vision.retina.Retina` for their sources.
+        """
+        self.retina_options = {
+            "render_method": render_method,
+            "rays_per_ommatidia": rays_per_ommatidia,
+            "ommatidia_fwhm": ommatidia_fwhm,
+        }
         with open(self.vision_config_path) as f:
             info = yaml.safe_load(f)
 
@@ -644,11 +699,8 @@ class BaseFly(BaseCompositionElement):
                 **params["material"],
             )
 
-        for _, geoms in self.bodyseg_to_mjcfgeom.items():
-            for geom in geoms:
-                geom_name = geom.name
-                vis_set_name = lookup[geom_name]
-                geom.material = vis_set_name
+        for geom in self._iter_all_body_geoms():
+            geom.material = lookup[geom.name]
 
     def add_tracking_camera(
         self,
@@ -825,14 +877,18 @@ class BaseFly(BaseCompositionElement):
         )
         return body_element, [geom_element]
 
+    def _iter_all_body_geoms(self) -> Iterable[mj.MjsGeom]:
+        """Iterate over all body geoms, including visual-only ones."""
+        for geom_dict in (self.bodyseg_to_mjcfgeom, self.bodyseg_to_mjcfvisualgeom):
+            for geoms in geom_dict.values():
+                yield from geoms
+
     def _parse_visuals_config(
         self,
         visuals_config_path: PathLike,
     ) -> tuple[dict[str, dict], dict[BodySegment, dict]]:
         # Load visuals config and assign vis sets to geometry name
-        all_geom_names = [
-            geom.name for geoms in self.bodyseg_to_mjcfgeom.values() for geom in geoms
-        ]
+        all_geom_names = [geom.name for geom in self._iter_all_body_geoms()]
         with open(visuals_config_path) as f:
             vis_set_params_all = yaml.safe_load(f)
         all_matches_by_geomname = {k: [] for k in all_geom_names}

@@ -39,7 +39,7 @@ from flygym.compose import (
     NeuroMechFly,
     FlyBody,
 )
-from flygym.anatomy import Skeleton, AxisOrder, JointPreset
+from flygym.anatomy import Skeleton, AxisOrder, FusedTrochanterFemurJointPreset
 from flygym.flybody.anatomy_flybody import (
     FlyBodySkeleton,
     FlyBodyJointPreset,
@@ -74,10 +74,12 @@ def _build_flybody_sim():
 
 
 def _build_nmf_sim():
-    fly = NeuroMechFly()
+    # FlyBody's eye cameras (and the Retina files it uses) match the wangchen2023
+    # body, not the default rev2026 body, whose eye cameras are wider.
+    fly = NeuroMechFly(body_version="wangchen2023")
     skeleton = Skeleton(
         axis_order=AxisOrder.YAW_PITCH_ROLL,
-        joint_preset=JointPreset.LEGS_ONLY,
+        joint_preset=FusedTrochanterFemurJointPreset.LEGS_ONLY,
     )
     fly.add_joints(skeleton, neutral_pose=KinematicPosePreset.NEUTRAL)
     fly.add_vision()

@@ -17,6 +17,7 @@ from flygym.warp.rendering import (
     WarpCPURenderer,
     modify_world_for_batch_rendering,
 )
+from flygym.warp.vision import EyeRayTracer
 from flygym.warp.utils import (
     wp_scatter_indexed_cols_2d,
     wp_gather_indexed_cols_2d,
@@ -46,6 +47,13 @@ class GPUSimulation(Simulation):
         n_worlds: Number of parallel simulation instances.
         timestep: Physics timestep in seconds. If None, the model's compiled-in
             timestep (from ``mujoco_globals.yaml``) is used.
+        integrator: Numerical integrator: `"Euler"`, `"RK4"`, `"implicit"`,
+            `"implicitfast"` or `"discrete"`. If None, the model's compiled-in
+            integrator (from ``mujoco_globals.yaml``) is used. `"discrete"` treats
+            contact, joint and actuator stiffness implicitly, so it stays accurate at
+            larger timesteps, but it is slow for models with fluid forces, such as
+            `FlyBody(enable_fluid_forces=True)`. It also enables MuJoCo's
+            `primalnoslip` flag.
         max_constraints: Maximum number of constraints per world.
         max_contacts: Maximum number of contacts per world.
         solver_tolerance: Convergence tolerance of the constraint solver
@@ -56,6 +64,12 @@ class GPUSimulation(Simulation):
             all worlds wait for the slowest one, this can reduce throughput by
             ~25% with 1000 worlds, without measurably improving accuracy. If None,
             the tolerance from the world's MJCF model is used.
+        enable_noslip: Whether to run the NoSlip solver, which reduces the slow
+            sliding of feet that should stick to the ground, for as many iterations
+            as set in the world's MJCF model (`option/noslip_iterations`).
+            `Simulation` always runs it, but on the GPU it reduces throughput by ~45%
+            with 1000 worlds. If False, `option/noslip_iterations` is set to 0 in
+            `world`.
 
     Attributes:
         n_worlds: Number of parallel worlds.
@@ -70,15 +84,19 @@ class GPUSimulation(Simulation):
         n_worlds: int,
         *,
         timestep: float | None = None,
+        integrator: str | None = None,
         max_constraints: int = 500,
         max_contacts: int = 500,
         solver_tolerance: float | None = 1e-5,
+        enable_noslip: bool = False,
     ) -> None:
-        self._strip_unsupported_options_for_mjwarp(world)
-        super().__init__(world)
+        if not enable_noslip:
+            self._disable_noslip(world)
         # Apply overrides to the CPU model before the GPU structs are built below, so
         # they propagate into the GPU-side model.
-        self._apply_option_overrides(timestep=timestep, tolerance=solver_tolerance)
+        super().__init__(world, timestep=timestep, integrator=integrator)
+        if solver_tolerance is not None:
+            self.mj_model.opt.tolerance = solver_tolerance
         self.n_worlds = n_worlds
         self.max_constraints = max_constraints
         self.max_contacts = max_contacts
@@ -88,19 +106,14 @@ class GPUSimulation(Simulation):
     def reset(self) -> None:
         """Reset all parallel worlds to the neutral keyframe.
 
-        !!! warning
-
-            `reset()` does not update derived kinematic quantities (`xpos`,
-            `xquat`, `site_xpos`, ...); it only restores state fields
-            (`qpos`, `qvel`, `act`, `ctrl`, `mocap`, `time`). Reading
-            derived quantities right after `reset()`, before calling `forward()` or
-            `step()`, returns stale values from before the reset. This is consistent
-            with the behavior of MuJoCo Warp's native `reset_data()` function.
+        Derived quantities (`xpos`, `xquat`, `site_xpos`, ...) are recomputed from
+        the reset state, so getters return up-to-date values right after `reset()`.
         """
         super().reset()
         mjw.reset_data_keyframe(
             self.mjw_model, self.mjw_data, self._neutral_keyframe_id
         )
+        self.forward()
 
     def set_state(
         self,
@@ -307,7 +320,7 @@ class GPUSimulation(Simulation):
             dim=(self.n_worlds, indices.size),
             inputs=[
                 self.mjw_data.xpos,
-                self.mjw_data.xmat,
+                self.mjw_data.xquat,
                 dst,
                 indices,
                 self._wp_body_relpos_by_fly[fly_name],
@@ -450,6 +463,55 @@ class GPUSimulation(Simulation):
         )
 
     @override
+    def get_ommatidia_readouts(
+        self, fly_name: str
+    ) -> Float[wp.array, "n_worlds n_cameras n_ommatidia 2"]:
+        """Compute what each ommatidium sees, for all parallel worlds.
+
+        This is only available if the fly was set up with
+        `fly.add_vision(render_method="raytrace")`.
+
+        Args:
+            fly_name: Name of the fly to query.
+
+        Returns:
+            Warp array of shape ``(n_worlds, 2, n_ommatidia, 2)``. See
+            `Simulation.get_ommatidia_readouts` for the last three dimensions.
+        """
+        return self._get_ray_tracer(fly_name).render_ommatidia(self.mjw_data)
+
+    @override
+    def get_raw_vision(self, fly_name: str) -> wp.array:
+        """Render the fisheye-corrected images of the fly's eye cameras, for all
+        parallel worlds.
+
+        This is only available if the fly was set up with
+        `fly.add_vision(render_method="raytrace")`. It is much slower and needs much
+        more memory than `get_ommatidia_readouts`, which doesn't use these images.
+
+        Args:
+            fly_name: Name of the fly to query.
+
+        Returns:
+            Warp array of shape ``(n_worlds, 2, height, width)`` with elements of type
+            `vec3ub` (uint8 RGB). Its `numpy()` method returns an array of shape
+            ``(n_worlds, 2, height, width, 3)``.
+        """
+        return self._get_ray_tracer(fly_name).render_images(self.mjw_data)
+
+    @override
+    def _get_ray_tracer(self, fly_name: str) -> EyeRayTracer:
+        self._init_retina(fly_name)
+        if self.retina.render_method != "raytrace":
+            raise NotImplementedError(
+                "GPUSimulation only supports ray-traced vision. Use "
+                "fly.add_vision(render_method='raytrace')."
+            )
+        return super()._get_ray_tracer(
+            fly_name, mjw_model=self.mjw_model, n_worlds=self.n_worlds
+        )
+
+    @override
     def step(self) -> None:
         """Advance all parallel worlds by one timestep on the GPU."""
         mjw.step(self.mjw_model, self.mjw_data)
@@ -457,8 +519,8 @@ class GPUSimulation(Simulation):
     @override
     def forward(self) -> None:
         """Recompute derived quantities for all parallel worlds on the GPU, without
-        integrating. Call this after writing state directly (e.g. via `set_state` or
-        `reset`) so that subsequent getters return up-to-date values.
+        integrating. Call this after writing state directly (e.g. via `set_state`) so
+        that subsequent getters return up-to-date values. `reset()` calls it already.
         """
         mjw.forward(self.mjw_model, self.mjw_data)
 
@@ -517,10 +579,13 @@ class GPUSimulation(Simulation):
                     "Recompiling the model."
                 )
                 # Carry option overrides over to the recompiled model
-                timestep = self.mj_model.opt.timestep
-                tolerance = self.mj_model.opt.tolerance
+                option_overrides = {
+                    name: getattr(self.mj_model.opt, name)
+                    for name in ("timestep", "tolerance", "integrator", "enableflags")
+                }
                 self.mj_model, self.mj_data = self.world.compile()
-                self._apply_option_overrides(timestep=timestep, tolerance=tolerance)
+                for name, value in option_overrides.items():
+                    setattr(self.mj_model.opt, name, value)
                 self._neutral_keyframe_id = mj.mj_name2id(
                     self.mj_model, mj.mjtObj.mjOBJ_KEY, "neutral"
                 )
@@ -528,6 +593,7 @@ class GPUSimulation(Simulation):
                     self.mj_model, self.mj_data, self._neutral_keyframe_id
                 )
                 self.mjw_model, self.mjw_data = self._mj_structs_to_mjw_structs()
+                self._ray_tracers = {}
                 renderer_kwargs["mj_model"] = self.mj_model
             self.renderer = WarpGPUBatchRenderer(**renderer_kwargs)
         else:
@@ -681,15 +747,6 @@ class GPUSimulation(Simulation):
             for k, v in self._internal_siteids_by_fly.items()
         }
 
-    def _apply_option_overrides(
-        self, *, timestep: float | None, tolerance: float | None
-    ) -> None:
-        """Override options in `mj_model.opt`. None leaves an option unchanged."""
-        if timestep is not None:
-            self.mj_model.opt.timestep = timestep
-        if tolerance is not None:
-            self.mj_model.opt.tolerance = tolerance
-
     def _mj_structs_to_mjw_structs(self) -> tuple[mjw.Model, mjw.Data]:
         mjw_model = mjw.put_model(self.mj_model)
         # Silence per-world solver and line search iteration limit warnings, as in
@@ -708,27 +765,16 @@ class GPUSimulation(Simulation):
         return mjw_model, mjw_data
 
     @staticmethod
-    def _strip_unsupported_options_for_mjwarp(world: BaseWorld) -> bool:
-        """Remove specs in world MJCF model that are unsupported in MJWarp.
-
-        Modification happens in place. Returns True if any modifications were made,
-        False otherwise.
-
-        Note for developers: Check if anything here can be dropped upon new MJWarp
-        releases.
-        """
-        is_modified = False
-
-        # Noslip solver not supported
+    def _disable_noslip(world: BaseWorld) -> None:
+        """Set the number of NoSlip iterations in the world's MJCF model to 0."""
         if (noslip_iters := world.mjcf_root.option.noslip_iterations) > 0:
             warnings.warn(
-                "MJWarp does not support noslip iterations. Changing "
-                f"option/noslip_iterations from {noslip_iters} to 0."
+                "GPUSimulation skipping the NoSlip solver by default to run faster "
+                f"(option/noslip_iterations changed from {noslip_iters} to 0). Pass "
+                "enable_noslip=True to run it, which stops feet from slowly "
+                "sliding but reduces throughput."
             )
             world.mjcf_root.option.noslip_iterations = 0
-            is_modified = True
-
-        return is_modified
 
     @property
     def timestep(self) -> float:

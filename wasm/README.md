@@ -27,29 +27,20 @@ wasm/
 
 ## How it's wired into the docs
 
-`wasm/` lives at the repo root, *outside* MkDocs' `docs/` dir. The MkDocs hook
-[`scripts/dev/properdocs_hooks.py`](../scripts/dev/properdocs_hooks.py):
+`docs/wasm` is a symlink to this directory, so Zensical copies the apps into the built site and reloads them when they change during `zensical serve`. Pages embed them with paths relative to `docs/`, such as `wasm/viewer/viewer.html`.
 
-1. **Downloads `shared/vendor/`** on first build/serve (`@mujoco/mujoco@3.9.0` +
-   `three@0.169.0` from npm) — heavy binaries kept out of git.
-2. **Builds the `assets/`** for each app if missing
-   (`scripts/dev/build_wasm_viewer_assets.py`,
-   `scripts/dev/build_wasm_game_assets.py`) — generated from the live flygym
-   model, also kept out of git.
-3. **Copies `wasm/` into the built site** (`on_post_build`), so the docs iframes
-   (`../wasm/viewer/viewer.html`, `../wasm/game/game.html`) resolve, and
-   **watches `wasm/`** during `properdocs serve`.
-
-You can fetch the vendor files manually with:
+The heavy files are kept out of git. Fetch or build them once before serving the site:
 
 ```sh
-uv run python scripts/dev/properdocs_hooks.py            # vendor + assets
-uv run python scripts/dev/properdocs_hooks.py --vendor-only
+uv run python scripts/dev/prepare_wasm.py                # vendor files + assets
+uv run python scripts/dev/prepare_wasm.py --vendor-only
 ```
+
+This downloads `shared/vendor/` (`@mujoco/mujoco@3.9.0` and `three@0.169.0` from npm) and builds any missing `assets/` from the live flygym model, using `scripts/dev/build_wasm_viewer_assets.py` and `scripts/dev/build_wasm_game_assets.py`.
 
 ## Deploying
 
-[`scripts/dev/push_doc_site.sh`](../scripts/dev/push_doc_site.sh) `VERSION` is the single entry point: it ensures `shared/vendor/` is present, offers to regenerate the viewer + game `assets/`, then builds the site with `mike` (the properdocs hook bundles `wasm/` into it) and pushes it to the `VERSION/` directory on the `gh-pages` branch of [`NeLy-EPFL/flygym-docs`](https://github.com/NeLy-EPFL/flygym-docs). The heavy vendor + generated assets therefore never bloat this repo.
+[`scripts/dev/push_doc_site.sh`](../scripts/dev/push_doc_site.sh) `VERSION` is the single entry point: it ensures `shared/vendor/` is present, offers to regenerate the viewer + game `assets/`, then builds the site with `mike` (which bundles `wasm/` into it) and pushes it to the `VERSION/` directory on the `gh-pages` branch of [`NeLy-EPFL/flygym-docs`](https://github.com/NeLy-EPFL/flygym-docs). The heavy vendor + generated assets therefore never bloat this repo.
 
 ## Attribution
 

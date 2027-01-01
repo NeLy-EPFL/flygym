@@ -31,3 +31,6 @@
 - [Samuel Seng](https://github.com/djsamseng)
 - [Declan Kutscher](https://d3tk.github.io/)
 - [Adelya Leleytner](https://github.com/AdeliyaLeleytner)
+- [Richard Jeevash](https://github.com/Jeevash23)
+- [Ethan Trepka](https://www.ias.edu/scholars/ethan-trepka)
+- [Tarak Torgeman](https://github.com/TorgemanTarak)

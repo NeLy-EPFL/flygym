@@ -22,13 +22,13 @@ class MotionSnippet:
             (NeuroMechFly) convention where left/right angles are symmetric.
 
     Attributes:
-        joint_angles: Raw joint angles, shape ``(n_steps, 6, 7)`` in radians.
+        joint_angles: Raw joint angles, shape `(n_steps, 6, 7)` in radians.
         fwdkin_egoxyz: Forward-kinematics keypoint positions in ego-frame.
         rawpred_egoxyz: Raw predicted keypoint positions in ego-frame.
         keypoints: List of keypoint name tuples.
-        legs: List of leg position identifiers matching axis 1 of ``joint_angles``.
-        dofs_per_leg: List of ``(parent_link, child_link, axis)`` tuples matching
-            axis 2 of ``joint_angles``.
+        legs: List of leg position identifiers matching axis 1 of `joint_angles`.
+        dofs_per_leg: List of `(parent_link, child_link, axis)` tuples matching
+            axis 2 of `joint_angles`.
         data_fps: Recording frame rate in Hz.
         experiment_trial: Experiment/trial identifier from the recording metadata.
         framerange_in_raw_recording: Start and end frame indices in the original
@@ -88,16 +88,19 @@ class MotionSnippet:
         """Return smoothed, interpolated joint angles reordered for simulation.
 
         Args:
-            output_timestep: Simulation timestep in seconds (e.g. ``1e-4``).
+            output_timestep: Simulation timestep in seconds (e.g. `1e-4`).
             output_dof_order: DOF order expected by the simulator, as returned by
-                ``fly.get_actuated_jointdofs_order(actuator_type)``.
+                `fly.get_actuated_jointdofs_order(actuator_type)`. DoFs of a body
+                with a fused trochanterfemur or with a separate trochanter and femur
+                are both accepted (see
+                `flygym.anatomy.separate_trochanterfemur_in_dof_name`).
             sgfilter_window_sec: Savitzky-Golay filter window in seconds.
             sgfilter_polyorder: Polynomial order for the Savitzky-Golay filter and
                 cubic interpolation.
 
         Returns:
             Smoothed and interpolated joint angles in radians, shape
-            ``(n_output_steps, len(output_dof_order))``.
+            `(n_output_steps, len(output_dof_order))`.
         """
         # --- 1. Savitzky-Golay smoothing ---
         window_size = int(sgfilter_window_sec * self.data_fps)
@@ -130,9 +133,7 @@ class MotionSnippet:
             [
                 (
                     self.legs.index(dof.child.pos),
-                    self.dofs_per_leg.index(
-                        (dof.parent.link, dof.child.link, dof.axis.value)
-                    ),
+                    self.dofs_per_leg.index(_to_fused_trochanterfemur_links(dof)),
                 )
                 for dof in output_dof_order
             ],
@@ -140,3 +141,15 @@ class MotionSnippet:
         )  # shape: (n_dofs, 2)
 
         return angles_interp[:, leg_dof_pairs[:, 0], leg_dof_pairs[:, 1]]
+
+
+def _to_fused_trochanterfemur_links(dof: JointDOF) -> tuple[str, str, str]:
+    """Return `(parent_link, child_link, axis)` of a DoF with the trochanter and the
+    femur fused, as in the recording. This inverts
+    `flygym.anatomy.separate_trochanterfemur_in_dof_name`."""
+    parent_link, child_link = dof.parent.link, dof.child.link
+    if child_link == "trochanter":
+        child_link = "trochanterfemur"
+    if parent_link == "femur":
+        parent_link = "trochanterfemur"
+    return parent_link, child_link, dof.axis.value

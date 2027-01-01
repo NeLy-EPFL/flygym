@@ -62,10 +62,11 @@ def wheel_contents(tmp_path_factory) -> set[str]:
     work = tmp_path_factory.mktemp("flygym_pkg_build")
     proj = work / "proj"
     proj.mkdir()
-    for name in ("pyproject.toml", "README.md", "LICENSE"):
+    for name in ("pyproject.toml", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
         src = REPO_ROOT / name
         if src.exists():
             shutil.copy2(src, proj / name)
+    shutil.copytree(REPO_ROOT / "licenses", proj / "licenses")
     shutil.copytree(
         SRC_DIR,
         proj / "src",
@@ -110,6 +111,14 @@ def _expected_arcnames(package: str, asset_root: Path, *, exclude_meshes: bool):
         if exclude_meshes and _is_excluded(arcname):
             continue
         yield arcname
+
+
+def test_license_files_shipped(wheel_contents):
+    """Licenses of the projects whose models we redistribute must be in the wheel."""
+    expected = {"LICENSE", "THIRD_PARTY_NOTICES.md"}
+    expected |= {f"licenses/{p.name}" for p in (REPO_ROOT / "licenses").iterdir()}
+    shipped = {n.split(".dist-info/licenses/")[-1] for n in wheel_contents}
+    assert expected <= shipped
 
 
 class TestFlygymAssets:

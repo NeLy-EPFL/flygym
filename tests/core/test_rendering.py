@@ -18,7 +18,6 @@ pytestmark = pytest.mark.skipif(
 from flygym.anatomy import (
     AxisOrder,
     JointPreset,
-    SeparateTrochanterFemurJointPreset,
     Skeleton,
 )
 from flygym.compose.fly import NeuroMechFly, NeuroMechFlyWithSeparateTrochanterFemur
@@ -38,7 +37,8 @@ def compiled_model_with_camera():
     """TetheredWorld with one fly that has a tracking camera."""
     pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(AxisOrder.YAW_PITCH_ROLL)
     skeleton = Skeleton(
-        axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=JointPreset.LEGS_ONLY
+        axis_order=AxisOrder.YAW_PITCH_ROLL,
+        joint_preset=JointPreset.LEGS_ONLY,
     )
     fly = NeuroMechFly(name="render_fly")
     fly.add_joints(skeleton, neutral_pose=pose)
@@ -310,7 +310,7 @@ def test_trochanter_and_femur_are_segmented_separately():
     pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(AxisOrder.YAW_PITCH_ROLL)
     skeleton = Skeleton(
         axis_order=AxisOrder.YAW_PITCH_ROLL,
-        joint_preset=SeparateTrochanterFemurJointPreset.LEGS_ONLY,
+        joint_preset=JointPreset.LEGS_ONLY,
     )
     fly = NeuroMechFlyWithSeparateTrochanterFemur(name="fly")
     fly.add_joints(skeleton, neutral_pose=pose)

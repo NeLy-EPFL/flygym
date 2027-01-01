@@ -1,6 +1,6 @@
 from collections import defaultdict
 from time import perf_counter_ns
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import mujoco as mj
 import numpy as np
@@ -13,6 +13,11 @@ from flygym.recording import TrajectoryRecorder
 from flygym.rendering import Renderer
 from flygym.utils.profiling import print_perf_report
 from flygym.utils.typing import n_jointdofs, n_actuators, n_tendon_actuators
+from flygym.utils.mjcf import set_integrator
+from flygym.vision.retina import Retina
+
+if TYPE_CHECKING:
+    from flygym.warp.vision import EyeRayTracer
 
 
 class Simulation:
@@ -25,6 +30,13 @@ class Simulation:
         world: A fully configured world with at least one fly attached.
         timestep: Physics timestep in seconds. If None, the model's compiled-in
             timestep (from ``mujoco_globals.yaml``) is used.
+        integrator: Numerical integrator: `"Euler"`, `"RK4"`, `"implicit"`,
+            `"implicitfast"` or `"discrete"`. If None, the model's compiled-in
+            integrator (from ``mujoco_globals.yaml``) is used. `"discrete"` treats
+            contact, joint and actuator stiffness implicitly, so it stays accurate at
+            larger timesteps, but it is slow for models with fluid forces, such as
+            `FlyBody(enable_fluid_forces=True)`. It also enables MuJoCo's
+            `primalnoslip` flag.
 
     Attributes:
         world: The world used to construct this simulation.
@@ -34,7 +46,13 @@ class Simulation:
         mj_data: Associated MuJoCo data.
     """
 
-    def __init__(self, world: BaseWorld, *, timestep: float | None = None) -> None:
+    def __init__(
+        self,
+        world: BaseWorld,
+        *,
+        timestep: float | None = None,
+        integrator: str | None = None,
+    ) -> None:
         if len(world.fly_lookup) == 0:
             raise ValueError("The world must contain at least one fly.")
         self.renderer = None
@@ -43,6 +61,8 @@ class Simulation:
         self.mj_model, self.mj_data = world.compile()
         if timestep is not None:
             self.mj_model.opt.timestep = timestep
+        if integrator is not None:
+            set_integrator(self.mj_model.opt, integrator)
         self._neutral_keyframe_id = mj.mj_name2id(
             self.mj_model, mj.mjtObj.mjOBJ_KEY, "neutral"
         )
@@ -64,6 +84,8 @@ class Simulation:
 
         self.eye_renderer = None
         self.retina = None
+        self._retina_settings = None
+        self._ray_tracers = {}
 
         # For performance profiling
         self._curr_step = 0
@@ -74,18 +96,14 @@ class Simulation:
     def reset(self) -> None:
         """Reset simulation, renderer, and recorder to the neutral keyframe.
 
-        !!! warning
-
-            `reset()` does not update derived kinematic quantities (`xpos`,
-            `xquat`, `site_xpos`, ...); it only restores state fields
-            (`qpos`, `qvel`, `act`, `ctrl`, `mocap`, `time`). Reading
-            derived quantities right after `reset()`, before calling `forward()` or
-            `step()`, does not reflect the reset state. This is consistent with the
-            behavior of MuJoCo's native `mj_resetData`/`mj_resetDataKeyframe`
-            functions.
+        Derived quantities (`xpos`, `xquat`, `site_xpos`, camera poses, ...) are
+        recomputed from the reset state, so getters and vision return up-to-date
+        values right after `reset()`.
         """
-        # Reset physics
+        # Reset physics. Unlike mj_resetDataKeyframe alone, also recompute derived
+        # quantities, so that e.g. eye cameras are posed correctly before any step.
         mj.mj_resetDataKeyframe(self.mj_model, self.mj_data, self._neutral_keyframe_id)
+        mj.mj_forward(self.mj_model, self.mj_data)
 
         # Reset renderers
         if self.renderer is not None:
@@ -110,8 +128,8 @@ class Simulation:
 
         Wraps MuJoCo's `mj_forward`: refreshes `xpos`, `xquat`, velocities, and other
         derived fields from `qpos`/`qvel` without advancing time. Call this after
-        writing state directly (e.g. after `reset`) so that subsequent getters return
-        up-to-date values.
+        writing state directly (e.g. into `mj_data`) so that subsequent getters
+        return up-to-date values. `reset()` calls it already.
         """
         mj.mj_forward(self.mj_model, self.mj_data)
 
@@ -354,9 +372,13 @@ class Simulation:
             seg if isinstance(seg, BodySegment) else BodySegment(seg)
             for seg in body_segments
         ]
-        geom_ids_by_segment = self._internal_geomid_by_bodyseg_by_fly[fly_name]
+        geom_ids_by_segment = self._internal_geomids_by_bodyseg_by_fly[fly_name]
+        # A body segment can own several geoms (e.g. in FlyBody). Map each of them to the
+        # segment's output row so that their contact forces are summed.
         requested_geom_to_output = {
-            geom_ids_by_segment[seg]: i for i, seg in enumerate(requested_segments)
+            geom_id: i
+            for i, seg in enumerate(requested_segments)
+            for geom_id in geom_ids_by_segment[seg]
         }
         forces = np.zeros((len(requested_segments), 3), dtype=float)
 
@@ -482,8 +504,11 @@ class Simulation:
     def get_raw_vision(self, fly_name: str) -> Float[np.ndarray, "2 height width 3"]:
         """Render the fly's eye cameras and return fisheye-corrected frames.
 
+        This uses the method chosen with `fly.add_vision(render_method=...)`.
+
         Certain body parts are invisible to the eye cameras to avoid self-occlusion, as
-        configured in `flygym/assets/model/neuromechfly/vision.yaml`. These geoms are
+        configured in the vision config of the fly (e.g. `vision.yaml` in the asset
+        folder of the NeuroMechFly body version). These geoms are
         assigned to geom group 2, which _is_ rendered by the MuJoCo renderer by default,
         but the eye renderer within FlyGym is configured to ignore this geom group.
 
@@ -495,6 +520,11 @@ class Simulation:
             fly's two eyes. The first dimension corresponds to the left and right eye,
             in that order.
         """
+        self._init_retina(fly_name)
+        if self.retina.render_method == "raytrace":
+            images = self._get_ray_tracer(fly_name).render_images(self.mj_data)
+            return images.numpy()[0]
+
         uncorrected_frames = self._render_eye_frames(fly_name)
         corrected_frames = [
             self.retina.correct_fisheye(frame) for frame in uncorrected_frames
@@ -503,20 +533,7 @@ class Simulation:
 
     def _render_eye_frames(self, fly_name: str) -> list[np.ndarray]:
         """Render the fly's eye cameras without fisheye correction."""
-        try:
-            internal_eye_camera_ids = self._intern_eye_camera_ids_by_fly[fly_name]
-        except KeyError:
-            raise ValueError(
-                f"Fly '{fly_name}' does not have any eye cameras defined. "
-                "Make sure to call fly.add_vision() when constructing the fly."
-            )
-
-        # Lazy-construct Retina and eye renderer only if user queries visual input
-        if self.retina is None:
-            from flygym.vision.retina import Retina
-
-            self.retina = Retina()
-
+        # Lazy-construct eye renderer only if user queries visual input
         if self.eye_renderer is None:
             self.eye_renderer = mj.Renderer(
                 self.mj_model,
@@ -532,17 +549,76 @@ class Simulation:
             self.eye_renderer_scene_option.geomgroup[2] = 0
 
         frames = []
-        for cam_id in internal_eye_camera_ids:
+        for cam_id in self._intern_eye_camera_ids_by_fly[fly_name]:
             self.eye_renderer.update_scene(
                 self.mj_data, cam_id, scene_option=self.eye_renderer_scene_option
             )
             frames.append(self.eye_renderer.render())
         return frames
 
+    def _init_retina(self, fly_name: str) -> None:
+        """Build the retina from the vision config, eye map and vision options of the
+        fly, unless it exists already.
+
+        The `Retina` object only holds settings, such as the ommatidia maps of both eyes
+        and the render method. It does not hold what a fly sees. The simulation
+        therefore needs only one, which it uses to compute separate readouts for each
+        fly.
+
+        Flies with different retina settings (vision config, eye map, or arguments to
+        `add_vision`) in the same simulation are not supported (this only concerns whose
+        vision is queried).
+
+        Raises:
+            ValueError: If the fly has no eye cameras, or if its settings differ from
+                those of the existing retina.
+        """
+        if fly_name not in self._intern_eye_camera_ids_by_fly:
+            raise ValueError(
+                f"Fly '{fly_name}' does not have any eye cameras defined. "
+                "Make sure to call fly.add_vision() when constructing the fly."
+            )
+        fly = self.world.fly_lookup[fly_name]
+        settings = {
+            "vision_config_path": getattr(fly, "vision_config_path", None),
+            "eye_map_path": getattr(fly, "eye_map_path", None),
+            **getattr(fly, "retina_options", {}),
+        }
+        if self.retina is None:
+            self.retina = Retina(**settings)
+            self._retina_settings = settings
+        elif settings != self._retina_settings:
+            raise ValueError(
+                f"Fly '{fly_name}' has different retina settings than another fly in "
+                "this simulation, which is not supported. Use the same vision config, "
+                "eye map and `add_vision` arguments for all flies with vision."
+            )
+
+    def _get_ray_tracer(self, fly_name: str, **kwargs: Any) -> "EyeRayTracer":
+        """Return the ray tracer of the fly, which is created when first needed."""
+        if fly_name not in self._ray_tracers:
+            try:  # MuJoCo Warp is an optional dependency
+                from flygym.warp.vision import EyeRayTracer
+            except ImportError as e:
+                raise ImportError(
+                    "render_method='raytrace' requires MuJoCo Warp. Install it with "
+                    '`pip install "flygym[warp]"` (even if you do not have a GPU).'
+                ) from e
+            self._ray_tracers[fly_name] = EyeRayTracer(
+                self.mj_model,
+                self.retina,
+                self._intern_eye_camera_ids_by_fly[fly_name],
+                **kwargs,
+            )
+        return self._ray_tracers[fly_name]
+
     def get_ommatidia_readouts(
         self, fly_name: str
     ) -> Float[np.ndarray, "n_cameras n_ommatidia 2"]:
-        """Convert the rendered eye frames into ommatidia readouts.
+        """Compute what each ommatidium sees.
+
+        This uses the method chosen with `fly.add_vision(render_method=...)`. See
+        `flygym.vision.retina.Retina`.
 
         Args:
             fly_name: Name of the fly to query.
@@ -556,10 +632,16 @@ class Simulation:
             For example, if `readouts[0, 5, 0]` is 0, it means that the 5th ommatidium
             is of pale type, and the user should look at `readouts[0, 5, 1]` instead.
         """
+        self._init_retina(fly_name)
+        if self.retina.render_method == "raytrace":
+            readouts = self._get_ray_tracer(fly_name).render_ommatidia(self.mj_data)
+            return readouts.numpy()[0]
+
         # Fisheye correction and ommatidia pooling are fused into a single pass
         uncorrected_frames = self._render_eye_frames(fly_name)
         ommatidia_readouts = [
-            self.retina.fisheye_image_to_hex_pxls(frame) for frame in uncorrected_frames
+            self.retina.fisheye_image_to_hex_pxls(frame, eye=eye)
+            for eye, frame in zip(("left", "right"), uncorrected_frames)
         ]
         return np.array(ommatidia_readouts, dtype=np.float32)
 
@@ -645,17 +727,16 @@ class Simulation:
         for fly_name, fly in self.world.fly_lookup.items():
             internal_geomids_by_bodyseg_by_fly[fly_name] = {}
             for bodyseg, mjcf_geom_elements in fly.bodyseg_to_mjcfgeom.items():
-                for mjcf_geom_element in mjcf_geom_elements:
-                    internal_geom_id = mj.mj_name2id(
+                internal_geomids_by_bodyseg_by_fly[fly_name][bodyseg] = [
+                    mj.mj_name2id(
                         self.mj_model,
                         mj.mjtObj.mjOBJ_GEOM,
                         mjcf_geom_element.name,
                     )
-                    internal_geomids_by_bodyseg_by_fly[fly_name][bodyseg] = (
-                        internal_geom_id
-                    )
+                    for mjcf_geom_element in mjcf_geom_elements
+                ]
 
-        self._internal_geomid_by_bodyseg_by_fly = internal_geomids_by_bodyseg_by_fly
+        self._internal_geomids_by_bodyseg_by_fly = internal_geomids_by_bodyseg_by_fly
 
     def _map_internal_ground_geom_ids(self) -> None:
         internal_ground_geom_ids = []
@@ -884,6 +965,7 @@ class Simulation:
         # Clear references to help GC and make close idempotent
         self.renderer = None
         self.eye_renderer = None
+        self._ray_tracers = {}
         # Don't destruct self.retina and self.eye_renderer_scene_option: they can be
         # reused and retina init requires some IO ops.
 

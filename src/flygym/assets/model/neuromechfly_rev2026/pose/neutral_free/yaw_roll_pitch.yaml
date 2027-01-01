@@ -1,0 +1,45 @@
+angle_unit: degree
+axis_order:
+- yaw
+- roll
+- pitch
+joint_angles:
+  c_abdomen12-c_abdomen3-pitch: -0.8
+  c_abdomen3-c_abdomen4-pitch: -5.5
+  c_abdomen4-c_abdomen5-pitch: -8.8
+  c_abdomen5-c_abdomen6-pitch: -5.0
+  c_thorax-c_abdomen12-pitch: -12.3
+  c_thorax-c_head-pitch: 1.5
+  c_thorax-lf_coxa-pitch: 29.1
+  c_thorax-lf_coxa-roll: 48.1
+  c_thorax-lf_coxa-yaw: 1.3
+  c_thorax-lh_coxa-pitch: 136.4
+  c_thorax-lh_coxa-roll: 43.5
+  c_thorax-lh_coxa-yaw: 164.5
+  c_thorax-lm_coxa-pitch: 16.4
+  c_thorax-lm_coxa-roll: 111.3
+  c_thorax-lm_coxa-yaw: 25.3
+  lf_coxa-lf_trochanter-pitch: -142.0
+  lf_coxa-lf_trochanter-roll: -17.3
+  lf_femur-lf_tibia-pitch: 108.7
+  lf_tarsus1-lf_tarsus2-pitch: -14.4
+  lf_tarsus2-lf_tarsus3-pitch: -14.4
+  lf_tarsus3-lf_tarsus4-pitch: -14.4
+  lf_tarsus4-lf_tarsus5-pitch: -14.4
+  lf_tibia-lf_tarsus1-pitch: -40.7
+  lh_coxa-lh_trochanter-pitch: -85.2
+  lh_coxa-lh_trochanter-roll: -0.4
+  lh_femur-lh_tibia-pitch: 115.4
+  lh_tarsus1-lh_tarsus2-pitch: -12.5
+  lh_tarsus2-lh_tarsus3-pitch: -12.5
+  lh_tarsus3-lh_tarsus4-pitch: -12.5
+  lh_tarsus4-lh_tarsus5-pitch: -12.5
+  lh_tibia-lh_tarsus1-pitch: -46.2
+  lm_coxa-lm_trochanter-pitch: -118.6
+  lm_coxa-lm_trochanter-roll: -11.4
+  lm_femur-lm_tibia-pitch: 117.9
+  lm_tarsus1-lm_tarsus2-pitch: -13.1
+  lm_tarsus2-lm_tarsus3-pitch: -13.1
+  lm_tarsus3-lm_tarsus4-pitch: -13.1
+  lm_tarsus4-lm_tarsus5-pitch: -13.1
+  lm_tibia-lm_tarsus1-pitch: -36.3

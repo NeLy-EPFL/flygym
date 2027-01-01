@@ -1,5 +1,6 @@
 """Tests for flygym.warp.simulation.GPUSimulation."""
 
+import os
 import warnings
 import pytest
 import numpy as np
@@ -10,7 +11,12 @@ import mujoco as mj
 pytestmark = pytest.mark.warp
 wp = pytest.importorskip("warp")
 
-from flygym.anatomy import Skeleton, JointPreset, ActuatedDOFPreset, AxisOrder
+from flygym.anatomy import (
+    Skeleton,
+    JointPreset,
+    ActuatedDOFPreset,
+    AxisOrder,
+)
 from flygym.compose import (
     NeuroMechFly,
     ActuatorType,
@@ -76,27 +82,70 @@ class TestGPUSimulationConstruction:
         sim, fly, cam = gpu_sim_factory(n_worlds=8, fly_name="multi_fly")
         assert sim.n_worlds == 8
 
-    def test_noslip_iterations_stripped(self):
-        """_strip_unsupported_options_for_mjwarp should zero out noslip_iterations."""
-        fly = NeuroMechFly(name="noslip_fly")
-        skeleton = Skeleton(
-            axis_order=AxisOrder.YAW_PITCH_ROLL,
-            joint_preset=JointPreset.LEGS_ONLY,
-        )
-        pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(
-            AxisOrder.YAW_PITCH_ROLL
-        )
-        fly.add_joints(skeleton, neutral_pose=pose)
-        world = FlatGroundWorld()
-        world.mjcf_root.option.noslip_iterations = 5  # unsupported by MJWarp
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            world.add_fly(fly, [0, 0, 0.8], Rotation3D("quat", [1, 0, 0, 0]))
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            sim = GPUSimulation(world, n_worlds=2)
+    def test_noslip_is_opt_in(self, gpu_sim_factory):
+        sim, fly, cam = gpu_sim_factory(n_worlds=2, fly_name="noslip_fly")
+        assert sim.mjw_model.opt.noslip_iterations == 0
 
-        assert world.mjcf_root.option.noslip_iterations == 0
+        world = sim.world
+        world.mjcf_root.option.noslip_iterations = 5
+        sim = GPUSimulation(world, n_worlds=2, enable_noslip=True)
+        assert sim.mjw_model.opt.noslip_iterations == 5
+
+        with pytest.warns(UserWarning, match="NoSlip"):
+            sim = GPUSimulation(world, n_worlds=2)
+        assert sim.mjw_model.opt.noslip_iterations == 0
+
+    def test_noslip_stops_feet_from_creeping(self, gpu_sim_factory):
+        """On a slope, adhering feet slowly slide unless NoSlip is enabled."""
+        sim, fly, cam = gpu_sim_factory(n_worlds=1, fly_name="slope_fly")
+        world = sim.world
+        slope = np.radians(20)
+        world.mjcf_root.option.gravity = [
+            -9810 * np.sin(slope),
+            0,
+            -9810 * np.cos(slope),
+        ]
+        creep = {}
+        for enable_noslip in (True, False):
+            world.mjcf_root.option.noslip_iterations = 5
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                sim = GPUSimulation(world, n_worlds=1, enable_noslip=enable_noslip)
+            sim.reset()
+            sim.set_leg_adhesion_states(fly.name, np.ones((1, 6), dtype=np.float32))
+            positions = []
+            for _ in range(2):
+                for _ in range(1000):
+                    sim.step()
+                positions.append(sim.mjw_data.qpos.numpy()[0, :2])
+            creep[enable_noslip] = np.linalg.norm(positions[1] - positions[0])
+        assert creep[True] < 0.2 * creep[False]
+
+    @pytest.mark.skipif(
+        os.environ.get("SKIP_RENDERING_TESTS") == "1",
+        reason="SKIP_RENDERING_TESTS=1 (eg. headless GL unavailable on this CI runner)",
+    )
+    def test_option_overrides_survive_recompilation(self):
+        """GPU batch rendering recompiles the model, which must keep the overrides."""
+        fly = NeuroMechFly(name="override_fly")
+        fly.colorize()  # adds textures, which are removed for GPU batch rendering
+        cam = fly.add_tracking_camera()
+        world = FlatGroundWorld()
+        world.add_fly(fly, [0, 0, 0.8], Rotation3D("quat", [1, 0, 0, 0]))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            sim = GPUSimulation(world, n_worlds=2, timestep=5e-4, integrator="discrete")
+            old_model = sim.mj_model
+            sim.set_renderer(cam, use_gpu_batch_rendering=True)
+        assert sim.mj_model is not old_model
+        for model in (sim.mj_model, sim.mjw_model):
+            assert model.opt.integrator == mj.mjtIntegrator.mjINT_DISCRETE
+            assert model.opt.enableflags & mj.mjtEnableBit.mjENBL_PRIMALNOSLIP
+        assert sim.timestep == 5e-4
+        sim.reset()
+        for _ in range(10):
+            sim.step()
+        assert np.isfinite(sim.mjw_data.qpos.numpy()).all()
 
 
 # ==============================================================================
@@ -197,25 +246,26 @@ class TestReset:
         restored = sim.get_joint_angles(fly.name).numpy()
         np.testing.assert_allclose(restored, baseline, atol=1e-5)
 
-    def test_body_positions_are_stale_immediately_after_reset(self, gpu_bundle):
-        """Mirrors mj_resetDataKeyframe: reset() only restores state fields (qpos,
-        qvel, act, ctrl, mocap, time). Derived kinematic quantities like xpos are
-        not recomputed, so immediately after reset() -- before any step() -- they
-        still hold whatever was there before the reset, not the neutral pose.
-        """
+    def test_body_positions_correct_immediately_after_reset(self, gpu_bundle):
+        """reset() recomputes derived quantities, so body positions read right
+        after it (before any step()) match the reset state, not the stale state
+        from before the reset."""
         sim, fly, cam = gpu_bundle
         sim.reset()
-        sim.step()
-        after_step = sim.get_body_positions(fly.name).numpy().copy()
-
+        for _ in range(20):
+            sim.step()
         sim.reset()
-        still_stale = sim.get_body_positions(fly.name).numpy()
-        np.testing.assert_allclose(still_stale, after_step)
+        gpu_positions = sim.get_body_positions(fly.name).numpy()
+
+        mj.mj_resetDataKeyframe(sim.mj_model, sim.mj_data, sim._neutral_keyframe_id)
+        mj.mj_forward(sim.mj_model, sim.mj_data)
+        cpu_positions = Simulation.get_body_positions(sim, fly.name)
+        for world_positions in gpu_positions:
+            np.testing.assert_allclose(world_positions, cpu_positions, atol=1e-4)
 
     def test_body_poses_correct_after_reset_and_step(self, gpu_bundle):
-        """Once step() runs (which begins with a forward pass), derived kinematic
-        quantities catch up to the reset state. This includes segments fused into
-        their parent by `fusestatic`."""
+        """After reset() and a step, derived kinematic quantities match the CPU
+        reference. This includes segments fused into their parent by `fusestatic`."""
         sim, fly, cam = gpu_bundle
         for _ in range(20):
             sim.step()
@@ -330,9 +380,7 @@ class TestSiteStateQueries:
         sim.step()
         gpu_site_xpos = sim.get_site_positions(fly.name).numpy()[0]
 
-        # sim.reset() does not forward-compute derived quantities on the CPU side
-        # either (mirroring mj_resetDataKeyframe), so explicitly reset + step the CPU
-        # reference here rather than relying on sim.mj_data being pre-populated.
+        # Reset + step the CPU reference the same way as the GPU worlds.
         mj.mj_resetDataKeyframe(sim.mj_model, sim.mj_data, sim._neutral_keyframe_id)
         mj.mj_step(sim.mj_model, sim.mj_data)
         cpu_site_xpos = sim.mj_data.site_xpos[sim._internal_siteids_by_fly[fly.name], :]

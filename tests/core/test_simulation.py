@@ -4,6 +4,7 @@ import os
 
 import pytest
 import numpy as np
+import mujoco as mj
 
 from flygym.anatomy import (
     AxisOrder,
@@ -11,11 +12,13 @@ from flygym.anatomy import (
     ActuatedDOFPreset,
     Skeleton,
     LEGS,
+    ALL_SEGMENT_NAMES,
     AnatomicalJoint,
     BodySegment,
-    SeparateTrochanterFemurJointPreset,
+    FusedTrochanterFemurJointPreset,
 )
 from flygym.compose.fly import (
+    FlyBody,
     NeuroMechFly,
     NeuroMechFlyWithSeparateTrochanterFemur,
     ActuatorType,
@@ -40,17 +43,25 @@ class TestSimulationConstruction:
         with pytest.raises(ValueError, match="at least one fly"):
             Simulation(world)
 
+    def test_discrete_integrator(self, flat_world_with_fly):
+        sim = Simulation(flat_world_with_fly, timestep=5e-4, integrator="discrete")
+        assert sim.timestep == 5e-4
+        assert sim.mj_model.opt.integrator == mj.mjtIntegrator.mjINT_DISCRETE
+        assert sim.mj_model.opt.enableflags & mj.mjtEnableBit.mjENBL_PRIMALNOSLIP
+
+    def test_unknown_integrator_raises(self, flat_world_with_fly):
+        with pytest.raises(ValueError, match="Unknown integrator"):
+            Simulation(flat_world_with_fly, integrator="euler")
+
     def test_time_starts_at_zero_after_reset(self, simulation):
         simulation.reset()
         assert simulation.time == pytest.approx(0.0)
 
     def test_mj_model_accessible(self, simulation):
-        import mujoco as mj
 
         assert isinstance(simulation.mj_model, mj.MjModel)
 
     def test_mj_data_accessible(self, simulation):
-        import mujoco as mj
 
         assert isinstance(simulation.mj_data, mj.MjData)
 
@@ -81,6 +92,16 @@ class TestSimulationStep:
             simulation.step()
         simulation.reset()
         assert simulation.time == pytest.approx(0.0)
+
+    def test_reset_recomputes_derived_quantities(self, simulation):
+        simulation.reset()
+        for _ in range(5):
+            simulation.step()
+        simulation.reset()
+        xpos_after_reset = simulation.mj_data.xpos.copy()
+        mj.mj_forward(simulation.mj_model, simulation.mj_data)
+        np.testing.assert_allclose(xpos_after_reset, simulation.mj_data.xpos)
+        assert np.abs(xpos_after_reset[1:]).max() > 0
 
 
 # ==============================================================================
@@ -152,8 +173,6 @@ class TestGetBodyPositions:
         assert pos.shape[1] == 3
 
     def test_correct_number_of_bodies(self, simulation, fly_with_adhesion):
-        from flygym.anatomy import ALL_SEGMENT_NAMES
-
         simulation.reset()
         pos = simulation.get_body_positions(fly_with_adhesion.name)
         assert pos.shape[0] == len(ALL_SEGMENT_NAMES)
@@ -180,8 +199,6 @@ class TestGetBodyRotations:
         assert rots.shape[1] == 4  # quaternions
 
     def test_correct_number_of_bodies(self, simulation, fly_with_adhesion):
-        from flygym.anatomy import ALL_SEGMENT_NAMES
-
         simulation.reset()
         rots = simulation.get_body_rotations(fly_with_adhesion.name)
         assert rots.shape[0] == len(ALL_SEGMENT_NAMES)
@@ -206,7 +223,6 @@ class TestFusedBodySegments:
     model. Their poses must still match those of a model compiled without fusion."""
 
     def test_some_segments_are_fused(self, simulation, fly_with_adhesion):
-        import mujoco as mj
 
         fused = [
             body.name
@@ -216,7 +232,6 @@ class TestFusedBodySegments:
         assert "sim_fly/c_head" in fused
 
     def test_poses_match_unfused_model(self, simulation, fly_with_adhesion):
-        import mujoco as mj
 
         simulation.reset()
         for _ in range(10):
@@ -248,14 +263,17 @@ class TestFusedBodySegments:
 class TestSeparateTrochanterFemur:
     def test_kinematics_match_fused_model(self, neutral_pose):
         sims = []
-        for fly_class, joint_preset in [
-            (NeuroMechFly, JointPreset.LEGS_ONLY),
+        for make_fly, joint_preset in [
             (
-                NeuroMechFlyWithSeparateTrochanterFemur,
-                SeparateTrochanterFemurJointPreset.LEGS_ONLY,
+                lambda: NeuroMechFly(name="fly", body_version="wangchen2023"),
+                FusedTrochanterFemurJointPreset.LEGS_ONLY,
+            ),
+            (
+                lambda: NeuroMechFlyWithSeparateTrochanterFemur(name="fly"),
+                JointPreset.LEGS_ONLY,
             ),
         ]:
-            fly = fly_class(name="fly")
+            fly = make_fly()
             skeleton = Skeleton(
                 axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=joint_preset
             )
@@ -278,7 +296,8 @@ class TestSeparateTrochanterFemur:
         assert len(separate_pos) == len(fused_pos) + 6
         for name, pos in fused_pos.items():
             name = name.replace("_trochanterfemur", "_trochanter")
-            np.testing.assert_allclose(separate_pos[name], pos, atol=1e-10)
+            # 1 nm: the split rigging's positions are rounded (lm_tibia is 0.2 nm off)
+            np.testing.assert_allclose(separate_pos[name], pos, atol=1e-6)
 
 
 # ==============================================================================
@@ -443,6 +462,47 @@ class TestGroundContactInfo:
         assert forces.shape == (2, 3)
         assert np.all(np.isfinite(forces))
 
+    def test_bodysegment_contact_forces_sum_over_geoms(self):
+        """Every geom of a multi-geom segment must count towards its force (#294)."""
+
+        # Drop the fly tail first so that it lands on its abdomen, whose segments have
+        # several geoms each.
+        fly = FlyBody(name="flybody")
+        world = FlatGroundWorld()
+        tail_down = Rotation3D("quat", (np.cos(np.pi / 6), 0, -np.sin(np.pi / 6), 0))
+        world.add_fly(fly, (0, 0, 2.0), tail_down)
+        sim = Simulation(world)
+
+        segments = [seg for seg, geoms in fly.bodyseg_to_mjcfgeom.items() if geoms[1:]]
+        geom_ids = [
+            [
+                mj.mj_name2id(sim.mj_model, mj.mjtObj.mjOBJ_GEOM, geom.name)
+                for geom in fly.bodyseg_to_mjcfgeom[seg]
+            ]
+            for seg in segments
+        ]
+
+        n_contacts_on_non_last_geom = 0
+        for _ in range(1000):
+            sim.step()
+            expected = np.zeros((len(segments), 3))
+            for contact_id, contact in enumerate(sim.mj_data.contact):
+                for i, ids in enumerate(geom_ids):
+                    if contact.geom2 in ids:
+                        sign, geom_id = 1, contact.geom2
+                    elif contact.geom1 in ids:
+                        sign, geom_id = -1, contact.geom1
+                    else:
+                        continue
+                    wrench = np.zeros(6)
+                    mj.mj_contactForce(sim.mj_model, sim.mj_data, contact_id, wrench)
+                    expected[i] += sign * contact.frame.reshape(3, 3).T @ wrench[:3]
+                    n_contacts_on_non_last_geom += geom_id != ids[-1]
+            forces = sim.get_bodysegment_contact_forces(fly.name, segments)
+            np.testing.assert_allclose(forces, expected, atol=1e-9)
+
+        assert n_contacts_on_non_last_geom > 0, "The test never exercised the case"
+
 
 # ==============================================================================
 # warmup
@@ -564,13 +624,19 @@ class TestSetRenderer:
         from flygym.compose.fly import NeuroMechFly, ActuatorType
         from flygym.compose.world import TetheredWorld
         from flygym.compose.pose import KinematicPosePreset
-        from flygym.anatomy import AxisOrder, JointPreset, Skeleton, ActuatedDOFPreset
+        from flygym.anatomy import (
+            AxisOrder,
+            JointPreset,
+            Skeleton,
+            ActuatedDOFPreset,
+        )
 
         pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(
             AxisOrder.YAW_PITCH_ROLL
         )
         skeleton = Skeleton(
-            axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=JointPreset.LEGS_ONLY
+            axis_order=AxisOrder.YAW_PITCH_ROLL,
+            joint_preset=JointPreset.LEGS_ONLY,
         )
         fly = NeuroMechFly(name="renderer_test_fly")
         fly.add_joints(skeleton, neutral_pose=pose)
@@ -604,14 +670,20 @@ class TestSetRenderer:
         from flygym.compose.fly import NeuroMechFly, ActuatorType
         from flygym.compose.world import TetheredWorld
         from flygym.compose.pose import KinematicPosePreset
-        from flygym.anatomy import AxisOrder, JointPreset, Skeleton, ActuatedDOFPreset
+        from flygym.anatomy import (
+            AxisOrder,
+            JointPreset,
+            Skeleton,
+            ActuatedDOFPreset,
+        )
         from flygym.simulation import Simulation
 
         pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(
             AxisOrder.YAW_PITCH_ROLL
         )
         skeleton = Skeleton(
-            axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=JointPreset.LEGS_ONLY
+            axis_order=AxisOrder.YAW_PITCH_ROLL,
+            joint_preset=JointPreset.LEGS_ONLY,
         )
         fly = NeuroMechFly(name="profrender_fly")
         fly.add_joints(skeleton, neutral_pose=pose)

@@ -23,7 +23,7 @@ from flygym.anatomy import (
     PASSIVE_TARSAL_LINKS,
     ALL_CONNECTED_SEGMENT_PAIRS,
     ALL_SEGMENT_NAMES,
-    SeparateTrochanterFemurJointPreset,
+    FusedTrochanterFemurJointPreset,
     separate_trochanterfemur_in_dof_name,
 )
 from flygym.flybody.anatomy_flybody import (
@@ -359,7 +359,7 @@ class TestJointPreset:
         assert JointPreset("legs_only") is JointPreset.LEGS_ONLY
 
 
-class TestSeparateTrochanterFemurJointPreset:
+class TestFusedTrochanterFemurJointPreset:
     @pytest.mark.parametrize(
         "preset", ["all_biological", "legs_only", "legs_active_only"]
     )
@@ -367,15 +367,23 @@ class TestSeparateTrochanterFemurJointPreset:
         # Biological presets add no DoF between trochanter and femur, so the DoFs
         # are exactly those of the fused anatomy, renamed
         kwargs = {"axis_order": AxisOrder.YAW_PITCH_ROLL}
-        fused = Skeleton(joint_preset=JointPreset(preset), **kwargs)
-        separate = Skeleton(
-            joint_preset=SeparateTrochanterFemurJointPreset(preset), **kwargs
-        )
+        fused = Skeleton(joint_preset=FusedTrochanterFemurJointPreset(preset), **kwargs)
+        separate = Skeleton(joint_preset=JointPreset(preset), **kwargs)
         assert [
             separate_trochanterfemur_in_dof_name(dof.name)
             for dof in fused.iter_jointdofs()
         ] == [dof.name for dof in separate.iter_jointdofs()]
         assert BodySegment("lf_femur") in separate.body_segments
+
+
+def test_deprecated_separate_trochanterfemur_aliases():
+    import flygym.anatomy
+
+    with pytest.warns(DeprecationWarning, match="JointPreset"):
+        assert flygym.anatomy.SeparateTrochanterFemurJointPreset is JointPreset
+    with pytest.warns(DeprecationWarning, match="ContactBodiesPreset"):
+        preset = flygym.anatomy.SeparateTrochanterFemurContactBodiesPreset
+    assert preset is ContactBodiesPreset
 
 
 # ==============================================================================

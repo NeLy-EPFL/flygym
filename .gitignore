@@ -6,6 +6,12 @@ gpu_benchmark_results*/
 *.mp4
 outputs/
 
+# AI cache data
+.claude/
+
+# Developer's notes
+notes/
+
 # Large asset files that are stored on an S3 bucket and lazy-loaded on first use
 src/flygym/assets/model/neuromechfly/meshes/fullsize/
 src/flygym/assets/model/flybody/meshes/
@@ -292,7 +298,7 @@ venv.bak/
 # Rope project settings
 .ropeproject
 
-# mkdocs documentation
+# Zensical documentation
 /site
 
 # mypy

@@ -52,6 +52,7 @@ from pathlib import Path
 from contextlib import contextmanager, nullcontext
 
 import numpy as np
+import mujoco as mj
 import matplotlib
 
 matplotlib.use("Agg")  # non-interactive backend: no display needed
@@ -250,9 +251,7 @@ def enable_mujoco_timing() -> None:
     zero unless a ``mjcb_time`` callback is registered; ``time.perf_counter`` (in
     seconds) is the timestamp source MuJoCo's own ``simulate`` viewer uses.
     """
-    import mujoco
-
-    mujoco.set_mjcb_time(time.perf_counter)
+    mj.set_mjcb_time(time.perf_counter)
 
 
 def reset_mujoco_timers(mj_data) -> None:
@@ -270,17 +269,15 @@ def print_mujoco_timing(mj_data) -> None:
     complementary to the py-spy flame graph. All times are over the step count and
     relative to the total ``mjTIMER_STEP`` time.
     """
-    import mujoco
-
-    n_steps = mj_data.timer[int(mujoco.mjtTimer.mjTIMER_STEP)].number
-    step_total_s = mj_data.timer[int(mujoco.mjtTimer.mjTIMER_STEP)].duration
+    n_steps = mj_data.timer[int(mj.mjtTimer.mjTIMER_STEP)].number
+    step_total_s = mj_data.timer[int(mj.mjtTimer.mjTIMER_STEP)].duration
     if n_steps == 0 or step_total_s == 0.0:
         print("No MuJoCo timing recorded (did the loop run any steps?).")
         return
 
     rows = []
     for enum_name, label, depth in _MUJOCO_TIMER_PHASES:
-        timer = mj_data.timer[int(getattr(mujoco.mjtTimer, enum_name))]
+        timer = mj_data.timer[int(getattr(mj.mjtTimer, enum_name))]
         if timer.number == 0:
             continue
         rows.append(

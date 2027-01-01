@@ -133,17 +133,28 @@ class KinematicPosePreset(Enum):
     """Presets for commonly used fly poses.
 
     Attributes:
-        NEUTRAL: The neutral (resting) pose of the fly.
+        NEUTRAL: The neutral (resting) pose of the `"wangchen2023"` NeuroMechFly body.
+            It can also be used on the `"rev2026"` body.
+        NEUTRAL_FREE: The neutral pose of the `"rev2026"` NeuroMechFly body, fitted
+            to freely walking flies.
+        NEUTRAL_TETHERED: The neutral pose of the `"rev2026"` NeuroMechFly body,
+            fitted to tethered flies.
         FLYBODY_NEUTRAL: The neutral (resting) pose of the FlyBody model.
     """
 
     NEUTRAL = "neutral"
+    NEUTRAL_FREE = "neutral_free"
+    NEUTRAL_TETHERED = "neutral_tethered"
     FLYBODY_NEUTRAL = "flybody_neutral"
 
     def get_dir(self) -> Path:
         match self:
             case KinematicPosePreset.NEUTRAL:
                 return assets_dir / "model/neuromechfly/pose/neutral/"
+            case KinematicPosePreset.NEUTRAL_FREE:
+                return assets_dir / "model/neuromechfly_rev2026/pose/neutral_free/"
+            case KinematicPosePreset.NEUTRAL_TETHERED:
+                return assets_dir / "model/neuromechfly_rev2026/pose/neutral_tethered/"
             case KinematicPosePreset.FLYBODY_NEUTRAL:
                 return assets_dir / "model/flybody/pose/neutral/"
             case _:

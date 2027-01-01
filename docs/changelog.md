@@ -1,6 +1,73 @@
 # Changelog
 
-## Version 2.1.1
+## Version 2.1.2
+
+!!! info "Should I update to this version?"
+
+    **Cost of migrating existing code**
+
+    - **High effort** if you have controllers or policies tuned on the previous default NeuroMechFly body and want to move them to the new `rev2026` body, or tuned on FlyBody, which no longer simulates air drag by default, and whose air density and viscosity were corrected. Pass `FlyBody(enable_fluid_forces=True)` to simulate the air. They may need retuning or retraining.
+    - **Medium effort** if you want to move to the `rev2026` body and your code or data refers to `trochanterfemur` segments or DoFs by name. These need to be [renamed](body_versions.md#migrating-code-to-rev2026).
+    - **Low to medium effort** if your code accesses MuJoCo objects directly (e.g. `Simulation.mj_data`, `GPUSimulation.mjw_data`, or `MjSpec` elements), as some fields changed between MuJoCo 3.16 and 4.2. See "Changes" below and the [MuJoCo changelog](https://mujoco.readthedocs.io/en/stable/changelog.html).
+    - **Low effort** if you want to keep the previous body: pass `body_version="wangchen2023"` and use the [`FusedTrochanterFemur*` presets](body_versions.md#migrating-code-to-rev2026). Also if you read vision from `GPUSimulation`, which now requires `add_vision(render_method="raytrace")`.
+    - No change required otherwise. Note that `NeuroMechFly()` now builds the `rev2026` body, so results will differ even if your code runs as is.
+
+    **Benefits**
+
+    - Updated NeuroMechFly body, `rev2026`, with repaired meshes, more accurate proportions, separate trochanter and femur segments, and a more realistic appearance
+    - Neutral poses measured from free and tethered flies
+    - Ray-traced vision rendering, on both CPU and GPU
+    - Compound eye map based on measured optical axes ([Zhao et al., 2025](https://doi.org/10.1038/s41586-025-09276-5))
+    - Better and faster numerical solvers: Optional `discrete` integrator, which allows larger timesteps (~2× faster at similar accuracy when walking on flat ground); NoSlip solver on the GPU, which stops feet from slowly sliding.
+
+    **Security**
+
+    - Fixed a series of vulnerabilities by bumping Pillow to version 13
+
+!!! danger "API-breaking changes"
+
+    - **Default NeuroMechFly body**: `NeuroMechFly()` now builds the `rev2026` body. Its segment and DoF names differ from those of the previous default: each `*_trochanterfemur` segment is replaced by `*_trochanter` and `*_femur`, the coxa-trochanterfemur DoFs become coxa-trochanter DoFs, and the trochanterfemur-tibia DoF becomes the femur-tibia DoF. The eye cameras also changed (172° field of view, 1024 × 1024 px, instead of 157° and 512 × 450 px). Pass `body_version="wangchen2023"` to keep the previous body. See [Migrating code to `rev2026`](body_versions.md#migrating-code-to-rev2026).
+    - **Anatomy presets and constants**: the anatomy presets and constants in `flygym.anatomy` without a qualifier now describe the default body (`NeuroMechFly(body_version="rev2026")`), which has separate trochanter and femur segments. `JointPreset`, `ContactBodiesPreset`, `LEG_LINKS`, `ALL_CONNECTED_SEGMENT_PAIRS` and `ALL_SEGMENT_NAMES`, as well as preset strings such as `Skeleton(joint_preset="legs_only")`, previously referred to the fused trochanterfemur anatomy. For the fused anatomy (`body_version="wangchen2023"`), use `FusedTrochanterFemurJointPreset`, `FusedTrochanterFemurContactBodiesPreset`, `LEG_LINKS_FUSED_TROCHANTERFEMUR`, `ALL_CONNECTED_SEGMENT_PAIRS_FUSED_TROCHANTERFEMUR` and `ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR`. Contact preset strings passed to `world.add_fly()` are still resolved against the fly's own preset class. The `SeparateTrochanterFemur*` and `*_SEPARATE_TROCHANTERFEMUR` names added in 2.1.1 are deprecated aliases of the unqualified names and emit a `DeprecationWarning`.
+
+### Additions
+- Added an updated NeuroMechFly body, `rev2026`, and `NeuroMechFly(body_version=...)` to choose between it and the older body in the NeuroMechFly v2 paper, `"wangchen2023"`. `rev2026` has closed, repaired micro-CT meshes, legs pulled in to the scanned cuticle, eyes in their scanned seat, flattened wings rescaled to real flies' size, an abdomen girth measured in recordings, exactly symmetric midline parts, separate trochanter and femur segments, and front-knee and tarsal pivots moved to the joints' geometric centers. File path arguments of `NeuroMechFly` now default to the files of the selected body version. See the new page [NeuroMechFly body versions](body_versions.md).
+- Added `KinematicPosePreset.NEUTRAL_FREE` and `KinematicPosePreset.NEUTRAL_TETHERED`, the standing poses of free and tethered flies, measured from tracked flies for the `rev2026` body. `KinematicPosePreset.NEUTRAL` still works on `rev2026` (its DoF names are renamed automatically).
+- The `rev2026` body has claws and pulvilli from flybody ([Vaxenburg et al., 2025](https://doi.org/10.1038/s41586-025-09029-4)) on each `*_tarsus5` segment. They are visual only (no mass, no contacts) and are stored in the new `BaseFly.bodyseg_to_mjcfvisualgeom`; `colorize()` covers them.
+- Added `NeuroMechFly(eye_map="zhao2025")`, a compound eye map with 857 ommatidia per eye placed along the optical axes measured by [Zhao et al. (2025)](https://doi.org/10.1038/s41586-025-09276-5), fitted to the `rev2026` eye. It is provided by the separate GPL-3.0 package `flygym-zhao2025-eyemap`, installed with the new optional dependency `pip install "flygym[zhao2025-eyemap]"`. The approach follows [#310](https://github.com/NeLy-EPFL/flygym/pull/310) (thanks @et22).
+- Eye map files can contain a separate map for the right eye (`ommatidia_id_map_right`). The pooling and visualization methods of `Retina` take an `eye` argument. `Retina` also takes `vision_config_path` and `eye_map_path` instead of reading the `wangchen2023` files by hard-coded path; without them, it still uses the `wangchen2023` files, which match the eye cameras of `FlyBody` and the musculoskeletal fly.
+- Added ray-traced vision, enabled with `NeuroMechFly.add_vision(render_method="raytrace")` (also for `FlyBody`). It casts rays from each ommatidium instead of averaging the pixels of one image per eye. `rays_per_ommatidia` and `ommatidia_fwhm` set the number of rays and the width of each ommatidium's receptive field. It requires the `warp` extra and is the most accurate with `eye_map="zhao2025"`. See the new tutorial _9. Vision_.
+- `GPUSimulation` supports `get_ommatidia_readouts()` and `get_raw_vision()` for all parallel worlds with ray-traced vision.
+- `convert_pose_axis_order()` takes a `fly_class` argument to convert poses of other fly models.
+- `GPUSimulation` can now run the NoSlip solver, which MuJoCo Warp previously did not support. Pass `enable_noslip=True` to stop feet from slowly sliding on the ground, as in `Simulation`. It is disabled by default because it reduces throughput by about 45% with 1000 worlds.
+- `Simulation` and `GPUSimulation` take an `integrator` argument. `integrator="discrete"` selects MuJoCo's new [`discrete` integrator](https://mujoco.readthedocs.io/en/stable/computation/index.html#geintegration), which stays accurate at larger timesteps, together with its faster NoSlip variant (`primalnoslip`). With NeuroMechFly walking on flat ground, a timestep of 0.2 ms instead of 0.1 ms is about 2× faster at similar accuracy, and 0.5 ms is about 4× faster at some loss of accuracy. It is slow with fluid forces: with `FlyBody(enable_fluid_forces=True)`, each step takes about 4× longer than with the default integrator. The default integrator is unchanged.
+
+### Changes
+- `GPUSimulation.get_ommatidia_readouts()` and `GPUSimulation.get_raw_vision()` now raise a `NotImplementedError` with the default `render_method="camera"`. Previously, they silently used a CPU-side state that is not updated during GPU simulation.
+- `Simulation` builds the retina from the vision config and eye map of the fly it simulates, and pools each eye's image with that eye's map. It raises an error if flies in the same simulation need different retinas.
+- `download_all_assets()` also downloads the `rev2026` meshes.
+- The locomotion examples in `flygym_demo.complex_terrain` (tutorials 4a–4d and the NeuroMechFly Live game) and the GPU benchmark in `flygym_demo.benchmark` keep using the `wangchen2023` body, on which their preprogrammed steps, controller parameters and reference timings were obtained. `scripts/export_model_for_flexik.py` also keeps it. The interactive viewers (`scripts/launch_interactive_viewer.py` and the browser viewer) and the other tutorials use the `rev2026` body.
+- `MotionSnippet.get_joint_angles()` accepts the DoFs of either body version (the recording uses the fused trochanterfemur names).
+- `FlyBody` no longer simulates the forces of the air (drag and lift) by default. They are negligible for walking, and skipping them speeds up the simulation by about 6%, or about 3× with `integrator="discrete"`. Pass `FlyBody(enable_fluid_forces=True)` to simulate them, for example for flight.
+- `Simulation.reset()` and `GPUSimulation.reset()` now recompute derived quantities (body and camera poses, site positions, ...) from the reset state, like `forward()`. Previously, these were stale until the first step, so for example vision queried right after a reset rendered from wrong camera poses.
+- `GPUSimulation.mjw_data` no longer has `xmat`, `geom_xmat` and `site_xmat`, which were removed in MuJoCo Warp 4. Code that reads them directly should use the quaternions `xquat`, `geom_xquat` and `site_xquat` (in w, x, y, z order) instead. `cam_xmat` and the CPU-side `Simulation.mj_data` are not affected.
+- FlyGym now requires Pillow 13 (`pillow>=13,<14`), which fixes a series of vulnerabilities.
+
+### Bug fixes
+- Fixed `WarpGPUBatchRenderer` raising a `KeyError` when rendering only some of the cameras in the model, e.g. the tracking camera of a fly with vision.
+- Fixed `get_bodysegment_contact_forces` ignoring all but the last geom of multi-geom segments (FlyBody, musculoskeletal) (#294, #331).
+- Fixed FlyBody's air `density` and `viscosity` being left in cm units, which made the air 1000 times too dense and 10 times too viscous. FlyBody now falls and moves faster. This only matters with `enable_fluid_forces=True`.
+- Fixed the fisheye correction of `Retina` folding pixels beyond its valid radius back onto mirrored copies of the raw image; these pixels are now out of bounds (black). With the `wangchen2023` eye cameras, all such pixels were already outside the raw image, so their outputs are unchanged.
+- Fixed `scripts/dev/simplify_meshes.py` flattening interior vertices near the midplane when mirroring midline meshes; it now only snaps the seam vertices to the midplane.
+
+### Housekeeping
+- Bumped MuJoCo and MuJoCo Warp versions to 4.2. See the installation notes on [upgrading with `pip`](installation.md#upgrading-with-pip) and on [Intel Macs](installation.md#intel-macs).
+- Switched the documentation site from ProperDocs and Material for MkDocs, which is reaching its end of life, to [Zensical](https://zensical.org/).
+- Added `THIRD_PARTY_NOTICES.md`, which covers the material FlyGym includes from flybody and the separately licensed `zhao2025` eye map, and flybody's license file. Both files are included in the published packages.
+
+### Contributors
+@sibocw, @tkclam, @Jeevash23, @omnilink-tech, @et22, @TorgemanTarak
+
+## Version 2.1.1 (2026–10–24)
 
 ### Additions
 - Added `NeuroMechFlyWithSeparateTrochanterFemur`, a NeuroMechFly variant in which each leg's trochanter and femur are separate bodies (with separate meshes) rather than a single fused trochanterfemur body. This enables valid segmentation maps for these segments. We tentatively plan to make this the only supported NeuroMechFly body in FlyGym v3 ([#313](https://github.com/NeLy-EPFL/flygym/pull/313)).
@@ -36,7 +103,7 @@
 ### Contributors
 @sibocw, @stimpfli, @AdeliyaLeleytner, @Cr0me1ve
 
-## Version 2.1.0
+## Version 2.1.0 (2026–06–24)
 
 !!! danger "API-breaking changes"
 
@@ -94,7 +161,7 @@
 - Added packaging tests (`tests/core/test_packaging.py`) that build a wheel and assert every bundled asset is shipped (large lazily-downloaded meshes excluded), with `flygym_demo` assets checked separately.
 
 
-## Version 2.0.2
+## Version 2.0.2 (2026–05–21)
 
 !!! danger "API-breaking changes"
 

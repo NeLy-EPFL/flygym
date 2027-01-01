@@ -8,8 +8,9 @@ These tests are slow (each spins up a full simulation), so they carry the
 ``tutorial`` marker and can be skipped in one shot with ``pytest -m "not
 tutorial"``.
 
-Tutorials 3 and 8 additionally exercise the GPU-accelerated (warp) backend, so they
+Tutorials 3, 8 and 9 additionally exercise the GPU-accelerated (warp) backend, so they
 are also tagged ``warp`` and are excluded by ``-m "not warp"`` / when warp is absent.
+Tutorial 9 also requires the ``zhao2025-eyemap`` extra.
 """
 
 import os
@@ -37,6 +38,7 @@ NOTEBOOKS = [
     pytest.param(
         "8_recording_and_rendering_trajectories.ipynb", marks=pytest.mark.warp
     ),
+    pytest.param("9_vision.ipynb", marks=pytest.mark.warp),
 ]
 
 

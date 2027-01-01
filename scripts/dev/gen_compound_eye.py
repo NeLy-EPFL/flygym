@@ -1,6 +1,15 @@
 """Generate the compound eye raster maps used by flygym.
 Adapted from https://github.com/NeLy-EPFL/flygym-gymnasium/blob/0b14434/scripts/generate_ommatidia_type_mask.py
 and https://github.com/NeLy-EPFL/flygym-gymnasium/blob/411f03c/notebooks/retina_simulation.ipynb
+
+The hexagonal map is sized to the image height in the vision config. If the image is
+wider than the hexagon, the hexagon is centered horizontally.
+
+Usage:
+    python scripts/dev/gen_compound_eye.py
+
+For every NeuroMechFly body version, this reads `vision.yaml` in its model folder and
+writes the map to `compound_eye.npz` in the same folder.
 """
 
 import numpy as np
@@ -8,7 +17,7 @@ from rasterio.features import rasterize
 from shapely.geometry import Point, Polygon
 import yaml
 
-from flygym import assets_dir
+from flygym.compose.fly.neuromechfly import BODY_VERSIONS
 
 RETINA_SIDE_LEN_HEX = 16  # Bounding hexagon side length in small-hex units.
 OVERALL_LAYOUT = (
@@ -20,8 +29,8 @@ PALE_YELLOW_RATIO = (0.3, 0.7)
 RNG_SEED = 0
 
 
-def load_vision_config():
-    with open(assets_dir / "model/neuromechfly/vision.yaml") as config_file:
+def load_vision_config(config_path):
+    with open(config_path) as config_file:
         return yaml.safe_load(config_file)
 
 
@@ -126,13 +135,13 @@ def build_pale_mask(num_ommatidia_per_eye, pale_yellow_ratio, rng):
     return mask
 
 
-def main():
+def generate_eye_map(vision_config_path, output_path):
     if OVERALL_LAYOUT not in {"vertical", "horizontal"}:
         raise ValueError(
             f"Unsupported OVERALL_LAYOUT: {OVERALL_LAYOUT!r}. Use 'vertical' or 'horizontal'."
         )
 
-    vision_config = load_vision_config()
+    vision_config = load_vision_config(vision_config_path)
     raw_img_height_px = vision_config["raw_img_height_px"]
     expected_raw_img_width_px = vision_config["raw_img_width_px"]
     expected_num_ommatidia = vision_config["num_ommatidia_per_eye"]
@@ -152,11 +161,12 @@ def main():
     raw_img_width_px = compute_raw_img_width(
         canvas_width_au, canvas_height_au, raw_img_height_px
     )
-    assert raw_img_width_px == expected_raw_img_width_px
+    assert raw_img_width_px <= expected_raw_img_width_px
 
     hex_shapes_inside_px = hex_shapes_inside * raw_img_height_px / canvas_height_au
+    hex_shapes_inside_px[:, :, 0] += (expected_raw_img_width_px - raw_img_width_px) / 2
     hex_id_map = rasterize_hex_id_map(
-        hex_shapes_inside_px, (raw_img_height_px, raw_img_width_px)
+        hex_shapes_inside_px, (raw_img_height_px, expected_raw_img_width_px)
     )
 
     num_ommatidia_per_eye = calc_area_in_hexagons(RETINA_SIDE_LEN_HEX)
@@ -166,11 +176,12 @@ def main():
     pale_mask = build_pale_mask(num_ommatidia_per_eye, PALE_YELLOW_RATIO, rng)
 
     np.savez_compressed(
-        assets_dir / "model/neuromechfly/compound_eye.npz",
+        output_path,
         pale_mask=pale_mask,
         ommatidia_id_map=hex_id_map,
     )
 
 
 if __name__ == "__main__":
-    main()
+    for spec in BODY_VERSIONS.values():
+        generate_eye_map(spec.vision_config_path, spec.eye_map_path)

@@ -99,7 +99,7 @@ def wp_gather_indexed_rows_quatf(
 @wp.kernel
 def wp_gather_offset_body_positions(
     xpos: wp.array2d[wp.vec3],
-    xmat: wp.array2d[wp.mat33],
+    xquat: wp.array2d[wp.quat],
     dst: wp.array3d[float],
     bodies: wp.array[int],
     relpos: wp.array[wp.vec3],
@@ -114,8 +114,9 @@ def wp_gather_offset_body_positions(
     Args:
         xpos (wp.array of shape (n_worlds, n_bodies), type vec3f):
             Global body positions, i.e. ``mjw_data.xpos``.
-        xmat (wp.array of shape (n_worlds, n_bodies), type mat33f):
-            Global body orientations, i.e. ``mjw_data.xmat``.
+        xquat (wp.array of shape (n_worlds, n_bodies), type quatf):
+            Global body orientations in MuJoCo's (w, x, y, z) order, i.e.
+            ``mjw_data.xquat``.
         dst (wp.array of shape (n_worlds, n_frames, 3), type float32):
             Destination array.
         bodies (wp.array of shape (n_frames,), type int32):
@@ -125,7 +126,9 @@ def wp_gather_offset_body_positions(
     """
     i, k = wp.tid()
     b = bodies[k]
-    p = xpos[i, b] + xmat[i, b] @ relpos[k]
+    q = xquat[i, b]
+    # Reorder from MuJoCo's (w, x, y, z) to Warp's native (x, y, z, w)
+    p = xpos[i, b] + wp.quat_rotate(wp.quat(q[1], q[2], q[3], q[0]), relpos[k])
     dst[i, k, 0] = p[0]
     dst[i, k, 1] = p[1]
     dst[i, k, 2] = p[2]
@@ -270,7 +273,8 @@ def get_rgb_selected_worlds_and_cameras(
         worldids:
             Indices of the worlds to read RGB data for.
         camids:
-            Indices of the cameras to read RGB data for.
+            Indices of the cameras to read RGB data for, among the cameras that are
+            active in the render context.
         rgb_out:
             The output array to store the RGB data in, with shape
             (len(worldids), len(camids), height, width).

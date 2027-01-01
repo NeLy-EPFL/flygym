@@ -1,0 +1,115 @@
+[project]
+site_name = "NeuroMechFly"
+site_url = "https://neuromechfly.org/"
+repo_url = "https://github.com/NeLy-EPFL/flygym/"
+repo_name = "NeLy-EPFL/flygym"
+# Directories that docs/ links to. Zensical only follows symlinks into watched paths.
+watch = ["tutorials", "wasm"]
+exclude_docs = "/wasm/**/*.md"
+nav = [
+  { "Home" = "index.md" },
+  { "Installation" = "installation.md" },
+  { "FlyGym v1 vs. v2 API" = "migration.md" },
+  { "NeuroMechFly body versions" = "body_versions.md" },
+  { "Code Tutorials" = [
+    "tutorials/index.md",
+    { "1. Composing models and scenes" = [
+      { "1a. Basic model composition" = "tutorials/1a_basic_model_composition.ipynb" },
+      { "1b. Advanced model composition" = "tutorials/1b_advanced_model_composition.ipynb" },
+    ] },
+    { "2. Replaying experimental recordings" = "tutorials/2_replaying_experimental_recordings.ipynb" },
+    { "3. GPU-accelerated simulation" = "tutorials/3_gpu_accelerated_simulation.ipynb" },
+    { "4. Walking controllers" = [
+      { "4a. CPG locomotion controller" = "tutorials/4a_cpg_controller.ipynb" },
+      { "4b. Rule-based locomotion controller" = "tutorials/4b_rule_based_controller.ipynb" },
+      { "4c. Hybrid locomotion controller" = "tutorials/4c_hybrid_controller.ipynb" },
+      { "4d. Turning locomotion controller" = "tutorials/4d_turning_controller.ipynb" },
+    ] },
+    { "5. Using the FlyBody model" = [
+      { "5a. Replaying experimental recordings" = "tutorials/5a_replaying_experimental_flybody_onball.ipynb" },
+      { "5b. Walking controller" = "tutorials/5b_using_flybody_model.ipynb" },
+    ] },
+    { "6. Muscle-based imitation learning" = "tutorials/6_muscle_imitation.md" },
+    { "7. Performance profiling" = "tutorials/7_performance_profiling.md" },
+    { "8. Recording and rendering trajectories" = "tutorials/8_recording_and_rendering_trajectories.ipynb" },
+    { "9. Vision" = "tutorials/9_vision.ipynb" },
+  ] },
+  { "Video Tutorials" = "video_tutorials/index.md" },
+  # Filled in by the api-autonav plugin
+  { "API Reference" = "api_reference/" },
+  { "NeuroMechFly Game & Outreach" = "outreach.md" },
+  { "Changelog" = "changelog.md" },
+  { "Contributing to FlyGym" = "contributing.md" },
+  { "Contributors" = "contributors.md" },
+  { "Citing NeuroMechFly" = "citation.md" },
+]
+
+[project.theme]
+variant = "classic"
+features = ["content.code.copy", "navigation.indexes"]
+icon.repo = "fontawesome/brands/github"
+
+# Palette toggle for automatic mode
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "material/brightness-auto"
+toggle.name = "Switch to light mode"
+
+# Palette toggle for light mode
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "indigo"
+toggle.icon = "material/brightness-7"
+toggle.name = "Switch to dark mode"
+
+# Palette toggle for dark mode
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "indigo"
+toggle.icon = "material/brightness-4"
+toggle.name = "Switch to system preference"
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.api-autonav]
+modules = ["src/flygym"]
+api_root_uri = "api_reference"
+# Packages with an empty __init__.py. Without a page of their own, they are only
+# expandable in the navigation. Submodules are not affected.
+exclude = ['re:^flygym\.(utils|vision)$']
+
+[project.plugins.mkdocs-jupyter]
+execute = false
+include_source = false
+ignore_h1_titles = true
+
+[project.plugins.mike]
+
+[project.markdown_extensions]
+admonition = {}
+pymdownx.details = {}
+pymdownx.inlinehilite = {}
+pymdownx.snippets = {}
+pymdownx.superfences = {}
+toc.permalink = true
+
+[project.markdown_extensions.pymdownx.highlight]
+anchor_linenums = true
+line_spans = "__span"
+pygments_lang_class = true
+
+[project.markdown_extensions.pymdownx.tabbed]
+alternate_style = true
+combine_header_slug = true
+slugify.object = "pymdownx.slugs.slugify"
+slugify.kwds.case = "lower"
+
+[project.extra.version]
+provider = "mike"
+
+[project.extra.analytics]
+provider = "google"
+property = "G-DF8S7T56G7"

@@ -18,12 +18,12 @@ For more information, see our [NeuroMechFly v2 paper](https://www.nature.com/art
 
 ## Interact with NeuroMechFly
 
-<iframe src="../wasm/viewer/viewer.html" title="Interactive NeuroMechFly viewer"
+<iframe src="wasm/viewer/viewer.html" title="Interactive NeuroMechFly viewer"
         style="width:100%;height:640px;border:1px solid var(--md-default-fg-color--lightest);border-radius:8px;">
 </iframe>
 
 <div style="text-align:center;margin:1.2em 0;">
-<a href="../wasm/viewer/viewer.html" target="_blank" rel="noopener"
+<a href="wasm/viewer/viewer.html" target="_blank" rel="noopener"
    style="display:inline-block;padding:0.75em 2.2em;font-size:1.1em;font-weight:700;background:var(--md-primary-fg-color);color:var(--md-primary-bg-color);border-radius:6px;text-decoration:none;">
 Open viewer in full-screen ↗</a>
 </div>
@@ -50,8 +50,8 @@ Open viewer in full-screen ↗</a>
 
 ## Key features
 
-- **Biomechanical model:** The biomechanical model is based on a micro-CT scan of a real adult female fly (see our original NeuroMechFly publication). We have adjusted several body segments (in particular in the antennae) to better reflect the biological reality.
-- **Vision:** The fly has compound eyes consisting of individual units called ommatidia arranged on a hexagonal lattice. We have simulated the visual inputs on the fly’s retinas.
+- **Biomechanical model:** The biomechanical model is based on a micro-CT scan of a real adult female fly (see our [original NeuroMechFly publication](https://doi.org/10.1038/s41592-022-01466-7)).
+- **Vision:** The fly has compound eyes consisting of individual units called ommatidia, arranged on a hexagonal lattice or, optionally, along the optical axes measured in a real fly's eye ([Zhao et al., 2025](https://doi.org/10.1038/s41586-025-09276-5)). We have simulated the visual inputs on the fly’s retinas.
 - **Olfaction:** The fly has odor receptors in the antennae and the maxillary palps. We have simulated the odor inputs experienced by the fly by computing the odor/chemical intensity at these locations.
 - **Hierarchical control:** The fly’s Central Nervous System consists of the brain and the Ventral Nerve Cord (VNC), a hierarchy analogous to our brain-spinal cord organization. The user can build a two-part model — one handling brain-level sensory integration and decision making and one handling VNC-level motor control — with an interface between the two consisting of descending (brain-to-VNC) and ascending (VNC-to-brain) representations.
 - **Leg adhesion:** Insects have evolved specialized adhesive structures at the tips of the legs that enable locomotion on vertical walls and overhanging ceilings. We have simulated these structures in our model. The mechanism by which the fly lifts the legs during locomotion despite adhesive forces is not well understood; to abstract this, adhesion can be turned on/off during leg stance/swing.
