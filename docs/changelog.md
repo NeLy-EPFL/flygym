@@ -4,19 +4,21 @@
 
 !!! info "Should I update to this version?"
 
-    **Migrating existing code**
+    **Cost of migrating existing code**
 
     - **High effort** if you have controllers or policies tuned on the previous default NeuroMechFly body and want to move them to the new `rev2026` body, or tuned on FlyBody, which no longer simulates air drag by default, and whose air density and viscosity were corrected. Pass `FlyBody(enable_fluid_forces=True)` to simulate the air. They may need retuning or retraining.
     - **Medium effort** if you want to move to the `rev2026` body and your code or data refers to `trochanterfemur` segments or DoFs by name. These need to be [renamed](body_versions.md#migrating-code-to-rev2026).
+    - **Low to medium effort** if your code accesses MuJoCo objects directly (e.g. `Simulation.mj_data`, `GPUSimulation.mjw_data`, or `MjSpec` elements), as some fields changed between MuJoCo 3.16 and 4.2. See "Changes" below and the [MuJoCo changelog](https://mujoco.readthedocs.io/en/stable/changelog.html).
     - **Low effort** if you want to keep the previous body: pass `body_version="wangchen2023"` and use the [`FusedTrochanterFemur*` presets](body_versions.md#migrating-code-to-rev2026). Also if you read vision from `GPUSimulation`, which now requires `add_vision(render_method="raytrace")`.
     - No change required otherwise. Note that `NeuroMechFly()` now builds the `rev2026` body, so results will differ even if your code runs as is.
 
-    **New features**
+    **Benefits**
 
-    - Updated NeuroMechFly body, `rev2026`, with repaired meshes, more accurate proportions, and separate trochanter and femur segments
+    - Updated NeuroMechFly body, `rev2026`, with repaired meshes, more accurate proportions, separate trochanter and femur segments, and a more realistic appearance
     - Neutral poses measured from free and tethered flies
     - Ray-traced vision rendering, on both CPU and GPU
     - Compound eye map based on measured optical axes ([Zhao et al., 2025](https://doi.org/10.1038/s41586-025-09276-5))
+    - Better and faster numerical solvers: Optional `discrete` integrator, which allows larger timesteps (~2× faster at similar accuracy when walking on flat ground); NoSlip solver on the GPU, which stops feet from slowly sliding.
 
     **Security**
 
