@@ -766,9 +766,10 @@ class GPUSimulation(Simulation):
         """Set the number of NoSlip iterations in the world's MJCF model to 0."""
         if (noslip_iters := world.mjcf_root.option.noslip_iterations) > 0:
             warnings.warn(
-                "GPUSimulation disables the NoSlip solver by default because it is "
-                "slow on the GPU. Changing option/noslip_iterations from "
-                f"{noslip_iters} to 0. Pass enable_noslip=True to keep it."
+                "GPUSimulation skipping the NoSlip solver by default to run faster "
+                f"(option/noslip_iterations changed from {noslip_iters} to 0). Pass "
+                "enable_noslip=True to run it, which stops feet from slowly "
+                "sliding but reduces throughput."
             )
             world.mjcf_root.option.noslip_iterations = 0
 
