@@ -100,9 +100,10 @@ class FlyBody(BaseFly):
         actuator_config_path: Path to YAML file with per-actuator gain parameters.
         vision_config_path: Path to YAML file with vision sensor configuration.
         enable_fluid_forces: Whether to simulate the forces of the air on the body,
-            such as drag and lift. They are negligible for walking and slow down the
-            simulation, but you need them for flight. If False, `option/density` and
-            `option/viscosity` in `mujoco_globals_path` are ignored and set to 0.
+            such as drag and lift. Required for flight but their effects are
+            negligible for walking. When False (default), `option/density` and
+            `option/viscosity` in `mujoco_globals_path` are ignored. Enabling fluid
+            forces slows down the simulation significantly, so do it only for flight.
     """
 
     # The parsed flybody assets are already in mm (FlyGym's convention), so the
