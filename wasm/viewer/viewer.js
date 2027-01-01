@@ -84,7 +84,7 @@ function buildApp(mj, model, data, meta) {
   scene.add(key, fill);
   addGround(scene);
 
-  const meshGroup = buildMeshes(model, meta);
+  const meshGroup = buildMeshes(model);
   scene.add(meshGroup);
 
   // Visual/perturbation scales derived from the model's global MuJoCo settings

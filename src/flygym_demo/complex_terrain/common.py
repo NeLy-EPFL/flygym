@@ -10,16 +10,18 @@ from flygym.anatomy import (
     BodySegment,
     FusedTrochanterFemurJointPreset,
     JointDOF,
+    JointPreset,
     PASSIVE_TARSAL_LINKS,
     RotationAxis,
     Skeleton,
 )
 from flygym.compose import ActuatorType, NeuroMechFly, KinematicPosePreset
+from flygym.compose.fly.neuromechfly import BODY_VERSIONS, BodyVersion
 from flygym.simulation import Simulation
 
 # The preprogrammed steps and the controller parameters of these examples were tuned
 # on the wangchen2023 body (fused trochanterfemur), so the examples use that body.
-LOCOMOTION_BODY_VERSION = "wangchen2023"
+LOCOMOTION_BODY_VERSION: BodyVersion = "wangchen2023"
 
 
 @dataclass(frozen=True)
@@ -61,19 +63,21 @@ def make_locomotion_fly(
     add_adhesion: bool = True,
     adhesion_gain: float = 40.0,
     colorize: bool = False,
+    body_version: BodyVersion = LOCOMOTION_BODY_VERSION,
 ) -> NeuroMechFly:
     """Create a standard legs-only, position-controlled fly.
 
-    The fly has the `wangchen2023` body (see `LOCOMOTION_BODY_VERSION`).
+    The fly has the `wangchen2023` body by default (see `LOCOMOTION_BODY_VERSION`).
     """
     neutral_pose = KinematicPosePreset.NEUTRAL.get_pose_by_axis_order(
         AxisOrder.YAW_PITCH_ROLL
     )
-    skeleton = Skeleton(
-        axis_order=AxisOrder.YAW_PITCH_ROLL,
-        joint_preset=FusedTrochanterFemurJointPreset.LEGS_ONLY,
-    )
-    fly = NeuroMechFly(name=name, body_version=LOCOMOTION_BODY_VERSION)
+    if BODY_VERSIONS[body_version].separate_trochanterfemur:
+        joint_preset = JointPreset.LEGS_ONLY
+    else:
+        joint_preset = FusedTrochanterFemurJointPreset.LEGS_ONLY
+    skeleton = Skeleton(axis_order=AxisOrder.YAW_PITCH_ROLL, joint_preset=joint_preset)
+    fly = NeuroMechFly(name=name, body_version=body_version)
     joints = fly.add_joints(
         skeleton,
         neutral_pose=neutral_pose,

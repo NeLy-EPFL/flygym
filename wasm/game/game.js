@@ -7,8 +7,8 @@
 //   Level 3 "Legs"   -- drive each of the six legs (T G B Z H N / R F V U J M).
 //
 // The physics is real: MuJoCo (compiled to WebAssembly, shared under
-// ../shared/) runs the same legs-only position-actuated NeuroMechFly model as
-// the desktop game, at dt=1e-4 with leg adhesion -- so, like the desktop game,
+// ../shared/) runs a legs-only position-actuated NeuroMechFly model (rev2026
+// body) at dt=1e-4 with leg adhesion -- so, like the desktop game,
 // it plays at well below real time (the achieved factor is shown top-right).
 // The control logic ported here (CPGNetwork + PreprogrammedSteps + the three
 // controllers, from neuromechfly-live / flygym) is fed the *baked* tables in
@@ -431,7 +431,7 @@ class Game {
 
     this._buildGround();
     this._buildFinish();
-    this.meshGroup = buildMeshes(this.model, this.meta);
+    this.meshGroup = buildMeshes(this.model);
     this.scene.add(this.meshGroup);
 
     addEventListener('resize', () => this._resize());

@@ -27,7 +27,7 @@ viewer.html          control panel + stage markup and styles
 viewer.js            MuJoCo-WASM simulation loop + Three.js rendering + controls
 assets/              (gitignored, generated)
   model/fly.xml      flattened, self-contained MJCF (+ *.stl meshes)
-  model_meta.json    timestep, neutral keyframe, per-actuator slider metadata, colors
+  model_meta.json    timestep, neutral keyframe, per-actuator slider metadata
 ```
 
 ## Rebuilding the assets

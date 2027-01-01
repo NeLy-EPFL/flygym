@@ -81,31 +81,86 @@ export async function loadScene({ assetsDir, xmlName = 'fly.xml', onStage }) {
 }
 
 // --- mesh building (one Three.js mesh per renderable MuJoCo geom) -----------
-// `meta.geom_rgba` (built by the asset script) gives a representative RGBA per
-// geom. The returned group carries `userData.items` (mesh + geom id + body id +
-// base opacity) so callers can sync transforms and recolor.
-export function buildMeshes(model, meta) {
+// Colors and textures come from the compiled model's materials, i.e. from
+// flygym's visuals.yaml. The returned group carries `userData.items` (mesh + geom
+// id + body id) so callers can sync transforms.
+export function buildMeshes(model) {
   const group = new THREE.Group();
   const items = [];
-  const rgbaList = meta.geom_rgba || [];
+  const cubeTextures = new Map(); // texture id -> THREE.CubeTexture
   for (let g = 0; g < model.ngeom; g++) {
     const geometry = geometryForGeom(model, g, model.geom_type[g]);
     if (!geometry) continue; // planes/hfields handled separately
-    const rgba = rgbaList[g] || [0.7, 0.7, 0.7, 1.0];
-    const baseOpacity = rgba.length > 3 ? rgba[3] : 1.0;
-    const color = new THREE.Color().setRGB(rgba[0], rgba[1], rgba[2], THREE.SRGBColorSpace);
-    const material = new THREE.MeshStandardMaterial({
-      color, roughness: 0.75, metalness: 0.0, side: THREE.DoubleSide,
-      transparent: baseOpacity < 1, opacity: baseOpacity, depthWrite: baseOpacity >= 1,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, materialForGeom(model, g, cubeTextures));
     mesh.matrixAutoUpdate = false;
     mesh.userData = { kind: 'mesh', g, name: model.geom(g).name, bodyId: model.geom_bodyid[g] };
     group.add(mesh);
-    items.push({ mesh, g, bodyId: model.geom_bodyid[g], baseOpacity });
+    items.push({ mesh, g, bodyId: model.geom_bodyid[g] });
   }
   group.userData.items = items;
   return group;
+}
+
+const NTEXROLE = 10, TEXROLE_RGB = 1; // mjNTEXROLE, mjTEXROLE_RGB
+const TEXTURE_CUBE = 1;               // mjTEXTURE_CUBE
+
+function materialForGeom(model, g, cubeTextures) {
+  const matid = model.geom_matid[g];
+  const [r, gr, b, a] = matid >= 0
+    ? model.mat_rgba.slice(4 * matid, 4 * matid + 4)
+    : model.geom_rgba.slice(4 * g, 4 * g + 4);
+  const material = new THREE.MeshStandardMaterial({
+    color: new THREE.Color().setRGB(r, gr, b, THREE.SRGBColorSpace),
+    roughness: 0.75, metalness: 0.0, side: THREE.DoubleSide,
+    transparent: a < 1, opacity: a, depthWrite: a >= 1,
+  });
+  const texid = matid >= 0 ? model.mat_texid[NTEXROLE * matid + TEXROLE_RGB] : -1;
+  if (texid >= 0 && model.tex_type[texid] === TEXTURE_CUBE) {
+    if (!cubeTextures.has(texid)) cubeTextures.set(texid, cubeTexture(model, texid));
+    applyCubeTexture(material, cubeTextures.get(texid));
+  }
+  return material;
+}
+
+// MuJoCo stores a cube texture as six square faces stacked vertically, in OpenGL
+// face order (+x, -x, +y, -y, +z, -z).
+function cubeTexture(model, texid) {
+  const size = model.tex_width[texid], nc = model.tex_nchannel[texid];
+  const npix = size * size, adr = Number(model.tex_adr[texid]);
+  const src = model.tex_data.slice(adr, adr + 6 * npix * nc);
+  const faces = [];
+  for (let f = 0; f < 6; f++) {
+    const rgba = new Uint8Array(4 * npix).fill(255);
+    for (let i = 0; i < npix; i++)
+      for (let c = 0; c < nc; c++) rgba[4 * i + c] = src[(f * npix + i) * nc + c];
+    const face = new THREE.DataTexture(rgba, size, size);
+    face.needsUpdate = true;
+    faces.push(face);
+  }
+  const tex = new THREE.CubeTexture(faces);
+  tex.format = THREE.RGBAFormat;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Like MuJoCo's renderer, look up the cube texture in the direction of the
+// object-space vertex position. Three.js only uses cube textures as environment
+// maps, hence the shader patch.
+function applyCubeTexture(material, tex) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.cubeTex = { value: tex };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>',
+        '#include <common>\nuniform samplerCube cubeTex;\nvarying vec3 vObjPos;')
+      .replace('#include <map_fragment>',
+        '#include <map_fragment>\ndiffuseColor.rgb *= textureCube(cubeTex, vObjPos).rgb;');
+  };
 }
 
 export function geometryForGeom(model, g, type) {
