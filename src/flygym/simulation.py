@@ -34,8 +34,9 @@ class Simulation:
             `"implicitfast"` or `"discrete"`. If None, the model's compiled-in
             integrator (from ``mujoco_globals.yaml``) is used. `"discrete"` treats
             contact, joint and actuator stiffness implicitly, so it stays accurate at
-            larger timesteps, but it is slow for models with fluid forces such as
-            `FlyBody`. It also enables MuJoCo's `primalnoslip` flag.
+            larger timesteps, but it is slow for models with fluid forces, such as
+            `FlyBody(enable_fluid_forces=True)`. It also enables MuJoCo's
+            `primalnoslip` flag.
 
     Attributes:
         world: The world used to construct this simulation.
