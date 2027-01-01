@@ -43,9 +43,9 @@ simultaneously; engaging the stick on the start screen begins the run.
 
 ## How it works
 
-The physics is **real**: MuJoCo (WebAssembly) runs the same legs-only,
-position-actuated NeuroMechFly model as the desktop game — with leg adhesion — at
-`dt=1e-4`. Like the desktop game it plays well below real time (a fixed ~0.1×,
+The physics is **real**: MuJoCo (WebAssembly) runs a legs-only,
+position-actuated NeuroMechFly model with leg adhesion, like the desktop game but
+with the newer `rev2026` body, at `dt=1e-4`. Like the desktop game it plays well below real time (a fixed ~0.1×,
 set by `PLAYBACK_SPEED` in `game.js`); the loop
 caps physics substeps per animation frame for a steady frame rate and shows the
 achieved factor top-right.
@@ -60,7 +60,8 @@ so the browser needs no SciPy:
   trajectories and scatters them into `data.ctrl` via the baked
   `(leg, dof) -> ctrl-index` map, plus per-leg swing/stance adhesion.
 - **Camera** chases the fly (yaw-smoothed); the **finish** is a geometric
-  path/line-segment crossing test against the white gate at `x = 50 mm`.
+  path/line-segment crossing test against the white gate at `x = 50 mm`,
+  which the arrow at the top of the screen points to.
 
 ## Layout
 

@@ -276,7 +276,8 @@ def segment_colors() -> dict[str, list[float]]:
 
 
 def build_geom_colors(model: mj.MjModel) -> list[list[float]]:
-    """A representative RGBA per geom (matched by geom/segment name)."""
+    """A representative RGBA per geom: fly segments from visuals.yaml, everything
+    else (e.g. the poles in the game) from the geom's own ``rgba``."""
     seg_color = segment_colors()
     geom_rgba = []
     for g in range(model.ngeom):
@@ -284,7 +285,9 @@ def build_geom_colors(model: mj.MjModel) -> list[list[float]]:
         rgba = seg_color.get(seg)
         if rgba is None:  # fall back to the geom's body name
             body = model.body(int(model.geom_bodyid[g])).name.split("/")[-1]
-            rgba = seg_color.get(body, [0.7, 0.7, 0.7, 1.0])
+            rgba = seg_color.get(body)
+        if rgba is None:
+            rgba = [round(float(c), 4) for c in model.geom_rgba[g]]
         geom_rgba.append(rgba)
     return geom_rgba
 

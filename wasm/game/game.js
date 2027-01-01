@@ -7,8 +7,8 @@
 //   Level 3 "Legs"   -- drive each of the six legs (T G B Z H N / R F V U J M).
 //
 // The physics is real: MuJoCo (compiled to WebAssembly, shared under
-// ../shared/) runs the same legs-only position-actuated NeuroMechFly model as
-// the desktop game, at dt=1e-4 with leg adhesion -- so, like the desktop game,
+// ../shared/) runs a legs-only position-actuated NeuroMechFly model (rev2026
+// body) at dt=1e-4 with leg adhesion -- so, like the desktop game,
 // it plays at well below real time (the achieved factor is shown top-right).
 // The control logic ported here (CPGNetwork + PreprogrammedSteps + the three
 // controllers, from neuromechfly-live / flygym) is fed the *baked* tables in
@@ -386,6 +386,7 @@ class Game {
     this.simTime = 0;                               // sim seconds since GO
     this.prevXY = [meta.arena.spawn[0], meta.arena.spawn[1]];
     this.bodyId = this._findFlyRootBody();
+    this.goalArrow = document.querySelector('#goal svg');
 
     this._singleAct = new Float64Array(6);
     this._tripodAct = new Float64Array(2);
@@ -499,6 +500,17 @@ class Game {
     const cy = Math.cos(this._yaw), sy = Math.sin(this._yaw);
     this.camera.position.set(fx - cy * distance, fy - sy * distance, height);
     this.camera.lookAt(fx + cy * 1.5, fy + sy * 1.5, 0.4);
+  }
+
+  // Point the HUD arrow from the fly to the nearest point on the finish line,
+  // relative to the camera heading (up = straight ahead).
+  _updateGoalArrow() {
+    const d = this.data, b = this.bodyId;
+    const fx = d.xpos[3 * b], fy = d.xpos[3 * b + 1];
+    const [[x, y1], [, y2]] = this.finish;
+    const y = Math.min(Math.max(fy, Math.min(y1, y2)), Math.max(y1, y2));
+    const left = Math.atan2(y - fy, x - fx) - this._yaw; // CSS rotates clockwise
+    this.goalArrow.style.transform = `rotateX(45deg) rotate(${-left}rad)`;
   }
 
   // --- game state ----------------------------------------------------------
@@ -675,6 +687,7 @@ class Game {
 
     syncMeshes(this.meshGroup, this.data);
     this._updateCamera(false);
+    this._updateGoalArrow();
     this.renderer.render(this.scene, this.camera);
 
     if (this.phase === 'running') document.getElementById('timer').textContent = this._controlTime().toFixed(2);

@@ -36,7 +36,7 @@ uv run python scripts/dev/prepare_wasm.py                # vendor files + assets
 uv run python scripts/dev/prepare_wasm.py --vendor-only
 ```
 
-This downloads `shared/vendor/` (`@mujoco/mujoco@3.9.0` and `three@0.169.0` from npm) and builds any missing `assets/` from the live flygym model, using `scripts/dev/build_wasm_viewer_assets.py` and `scripts/dev/build_wasm_game_assets.py`.
+This downloads `shared/vendor/` (`@mujoco/mujoco@4.2.0` and `three@0.169.0` from npm) and builds any missing `assets/` from the live flygym model, using `scripts/dev/build_wasm_viewer_assets.py` and `scripts/dev/build_wasm_game_assets.py`.
 
 ## Deploying
 

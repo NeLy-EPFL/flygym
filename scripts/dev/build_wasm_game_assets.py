@@ -33,20 +33,18 @@ Outputs (all under ``wasm/game/assets/``):
 
 from __future__ import annotations
 
-import fnmatch
 import json
 import shutil
 from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-import yaml
-from flygym import assets_dir
-from flygym.anatomy import ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR
+from build_wasm_viewer_assets import BODY_VERSION, build_geom_colors
+from flygym.anatomy import separate_trochanterfemur_in_dof_name
 from flygym.compose import ContactParams, FlatGroundWorld
 from flygym.utils.math import Rotation3D
 from flygym.utils.mjcf import GEOM_TYPES
-from flygym_demo.complex_terrain.common import make_locomotion_fly
+from flygym_demo.complex_terrain.common import dof_spec_to_jointdof, make_locomotion_fly
 from flygym_demo.complex_terrain.preprogrammed import PreprogrammedSteps
 
 # --- repo paths -------------------------------------------------------------
@@ -226,6 +224,7 @@ def build_model() -> tuple[mj.MjModel, SlalomGroundWorld]:
         add_adhesion=True,
         adhesion_gain=ADHESION_GAIN,
         colorize=True,
+        body_version=BODY_VERSION,
     )
 
     world = SlalomGroundWorld()
@@ -243,26 +242,14 @@ def build_model() -> tuple[mj.MjModel, SlalomGroundWorld]:
     return model, world
 
 
-# --- preprogrammed-step DOF spec -> (leg, dof index) ------------------------
-# PreprogrammedSteps.dofs_per_leg order: each entry is (parent_link, child_link, axis).
-_DOF_BY_CHILD_AXIS = {
-    (child, axis): idx
-    for idx, (_parent, child, axis) in enumerate(PreprogrammedSteps.dofs_per_leg)
-}
+# --- joint name -> (leg index, dof index) in PreprogrammedSteps order --------
+# The steps use the fused-trochanterfemur DoF names; rev2026 has the separate ones.
 _LEG_INDEX = {leg: i for i, leg in enumerate(PreprogrammedSteps.legs)}
-
-
-def _parse_actuator_joint(joint_short: str):
-    """('c_thorax-lf_coxa-yaw') -> (leg='lf', dof_index=2) or (None, None)."""
-    parts = joint_short.rsplit("-", 2)
-    if len(parts) != 3:
-        return None, None
-    _parent, child, axis = parts
-    leg = child.split("_", 1)[0]
-    child_link = child.split("_", 1)[1] if "_" in child else child
-    if leg not in _LEG_INDEX:
-        return None, None
-    return leg, _DOF_BY_CHILD_AXIS.get((child_link, axis))
+_LEG_DOF_BY_JOINT = {
+    separate_trochanterfemur_in_dof_name(dof_spec_to_jointdof(leg, spec).name): (i, j)
+    for leg, i in _LEG_INDEX.items()
+    for j, spec in enumerate(PreprogrammedSteps.dofs_per_leg)
+}
 
 
 def build_meta(model: mj.MjModel, world: SlalomGroundWorld) -> dict:
@@ -289,10 +276,8 @@ def build_meta(model: mj.MjModel, world: SlalomGroundWorld) -> dict:
         joint_id = int(act.trnid[0])
         joint = model.joint(joint_id)
         joint_short = joint.name.split("/")[-1]
-        leg, dof_idx = _parse_actuator_joint(joint_short)
-
-        if leg is not None and dof_idx is not None:
-            ctrl_index_by_leg_dof[_LEG_INDEX[leg]][dof_idx] = a
+        leg_idx, dof_idx = _LEG_DOF_BY_JOINT[joint_short]
+        ctrl_index_by_leg_dof[leg_idx][dof_idx] = a
 
         lo, hi = (float(x) for x in act.ctrlrange)
         actuators.append(
@@ -370,52 +355,6 @@ def bake_preprogrammed_steps() -> dict:
             "swing": [float(x) for x in steps.swing_period[leg]],
         }
     return out
-
-
-# --- per-geom colors (mirrors build_wasm_viewer_assets.py) ------------------
-def segment_colors() -> dict[str, list[float]]:
-    """Map each body segment to a representative RGBA from flygym's visuals.yaml.
-
-    The game fly has the wangchen2023 body (see `make_locomotion_fly`).
-    """
-    with open(assets_dir / "model/neuromechfly/visuals.yaml") as fh:
-        vis = yaml.safe_load(fh)
-    colors: dict[str, list[float]] = {}
-    for params in vis.values():
-        rgba = params["material"].get("rgba", [1, 1, 1, 1])
-        alpha = rgba[3] if len(rgba) > 3 else 1.0
-        tex = params.get("texture")
-        if tex:
-            rgb1 = tex.get("rgb1", [0.6, 0.6, 0.6])
-            rgb = (
-                [(a + b) / 2 for a, b in zip(rgb1, tex.get("rgb2", rgb1))]
-                if tex.get("builtin") == "gradient"
-                else rgb1
-            )
-        else:
-            rgb = rgba[:3]
-        patterns = params["apply_to"]
-        for pattern in [patterns] if isinstance(patterns, str) else patterns:
-            for seg in fnmatch.filter(ALL_SEGMENT_NAMES_FUSED_TROCHANTERFEMUR, pattern):
-                colors[seg] = [round(float(c), 4) for c in (*rgb, alpha)]
-    return colors
-
-
-def build_geom_colors(model: mj.MjModel) -> list[list[float]]:
-    """A representative RGBA per geom: fly segments from visuals.yaml, everything
-    else (the slalom poles, ground) straight from the geom's own ``rgba``."""
-    seg_color = segment_colors()
-    geom_rgba = []
-    for g in range(model.ngeom):
-        seg = model.geom(g).name.split("/")[-1]
-        rgba = seg_color.get(seg)
-        if rgba is None:
-            body = model.body(int(model.geom_bodyid[g])).name.split("/")[-1]
-            rgba = seg_color.get(body)
-        if rgba is None:  # poles / ground: use the model's own geom color
-            rgba = [round(float(c), 4) for c in model.geom_rgba[g]]
-        geom_rgba.append(rgba)
-    return geom_rgba
 
 
 def verify(model: mj.MjModel) -> None:

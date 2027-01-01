@@ -2,7 +2,8 @@
 
 Run this once before building or serving the documentation site. The apps (interactive
 viewer and game) live in the top-level `wasm/` tree, which `docs/wasm` links to, so
-Zensical copies them into the site. Existing files are kept.
+Zensical copies them into the site. Existing assets are kept; vendor files are
+downloaded again if their version does not match the one pinned here.
 """
 
 import io
@@ -19,14 +20,17 @@ _VIEWER_ASSETS_DIR = _WASM_DIR / "viewer" / "assets"
 _GAME_ASSETS_DIR = _WASM_DIR / "game" / "assets"
 _GAME_BUILD_SCRIPT = _REPO / "scripts" / "dev" / "build_wasm_game_assets.py"
 
-_MUJOCO_VERSION = "3.9.0"
+# Keep in step with the mujoco version in pyproject.toml, which exports the models.
+_MUJOCO_VERSION = "4.2.0"
 _THREE_VERSION = "0.169.0"
 
 
 def _ensure_vendor():
-    if (_VENDOR_DIR / "mujoco" / "mujoco.wasm").exists() and (
-        _VENDOR_DIR / "three" / "three.module.js"
-    ).exists():
+    versions = {
+        _VENDOR_DIR / "mujoco" / "VERSION.txt": f"@mujoco/mujoco@{_MUJOCO_VERSION}\n",
+        _VENDOR_DIR / "three" / "VERSION.txt": f"three@{_THREE_VERSION}\n",
+    }
+    if all(f.exists() and f.read_text() == v for f, v in versions.items()):
         return
 
     print("Downloading WASM viewer vendor files...")
@@ -48,7 +52,8 @@ def _ensure_vendor():
                 / "OrbitControls.js",
             },
         )
-        (three_dir / "VERSION.txt").write_text(f"three@{_THREE_VERSION}\n")
+        for version_file, version in versions.items():
+            version_file.write_text(version)
     except Exception as exc:
         raise SystemExit(
             f"Failed to download vendor files: {exc}\n"
