@@ -27,8 +27,8 @@ Outputs (all under ``wasm/viewer/assets/``):
     Everything the control panel needs that is awkward to read from the WASM
     model at runtime: simulation timestep; the neutral keyframe's ``qpos`` /
     ``ctrl``; one entry per position actuator (name, driven joint + its ``qpos``
-    address and slider range, neutral target, UI group/label); and the group
-    order.
+    address and slider range, neutral target, UI group/label); the group order;
+    and a representative RGB per geom for the mesh colors.
 
 The metadata is resolved against the *exported* model (reloaded standalone,
 exactly as the browser sees it) and asserted to exist, so a bad mapping fails
@@ -37,13 +37,17 @@ here rather than silently in the browser.
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import shutil
 from pathlib import Path
 
 import mujoco as mj
+import yaml
 
 from flygym.anatomy import (
+    ALL_SEGMENT_NAMES,
+    LEGS,
     ActuatedDOFPreset,
     AxisOrder,
     ContactBodiesPreset,
@@ -56,6 +60,7 @@ from flygym.compose import (
     KinematicPosePreset,
     NeuroMechFly,
 )
+from flygym.compose.fly.neuromechfly import BODY_VERSIONS, TARSUS5_VISUAL_PARTS
 from flygym.utils.math import Rotation3D
 
 # --- repo paths -------------------------------------------------------------
@@ -159,7 +164,7 @@ def actuator_group(joint_short: str) -> str:
 
 def build_meta(model: mj.MjModel) -> dict:
     """Metadata for the control panel: timestep, neutral keyframe, per-actuator
-    slider info and group order."""
+    slider info, group order and per-geom colors."""
     data = mj.MjData(model)
     mj.mj_resetDataKeyframe(model, data, 0)  # the "neutral" keyframe
 
@@ -221,6 +226,7 @@ def build_meta(model: mj.MjModel) -> dict:
         "neutral_ctrl": [float(x) for x in data.ctrl],
         "actuators": actuators,
         "groups": groups,
+        "geom_rgba": build_geom_colors(model),
     }
 
 
@@ -234,13 +240,65 @@ def _dof_label(joint_short: str) -> str:
     return joint_short
 
 
+# --- per-geom colors (mirrors the deeperfly keypoint-viewer build) ----------
+def segment_colors() -> dict[str, list[float]]:
+    """Map each body segment to a representative RGBA from flygym's visuals.yaml.
+
+    Textured materials have no flat color, so take the texture's base color
+    (``rgb1``, or the mean of ``rgb1``/``rgb2`` for gradients); plain materials
+    use their ``rgba``. The alpha is always the material ``rgba``'s alpha (so the
+    wings keep their 0.3 transparency). Wildcards in ``apply_to`` match segment
+    names as in flygym.colorize().
+    """
+    with open(BODY_VERSIONS[BODY_VERSION].visuals_config_path) as fh:
+        vis = yaml.safe_load(fh)
+    # Visual-only parts (claws, pulvilli) have their own colors
+    part_names = [f"{leg}_{part}" for leg in LEGS for part in TARSUS5_VISUAL_PARTS]
+    colors: dict[str, list[float]] = {}
+    for params in vis.values():
+        rgba = params["material"].get("rgba", [1, 1, 1, 1])
+        alpha = rgba[3] if len(rgba) > 3 else 1.0
+        tex = params.get("texture")
+        if tex:
+            rgb1 = tex.get("rgb1", [0.6, 0.6, 0.6])
+            rgb = (
+                [(a + b) / 2 for a, b in zip(rgb1, tex.get("rgb2", rgb1))]
+                if tex.get("builtin") == "gradient"
+                else rgb1
+            )
+        else:
+            rgb = rgba[:3]
+        patterns = params["apply_to"]
+        for pattern in [patterns] if isinstance(patterns, str) else patterns:
+            for seg in fnmatch.filter([*ALL_SEGMENT_NAMES, *part_names], pattern):
+                colors[seg] = [round(float(c), 4) for c in (*rgb, alpha)]
+    return colors
+
+
+def build_geom_colors(model: mj.MjModel) -> list[list[float]]:
+    """A representative RGBA per geom: fly segments from visuals.yaml, everything
+    else (e.g. the poles in the game) from the geom's own ``rgba``."""
+    seg_color = segment_colors()
+    geom_rgba = []
+    for g in range(model.ngeom):
+        seg = model.geom(g).name.split("/")[-1]
+        rgba = seg_color.get(seg)
+        if rgba is None:  # fall back to the geom's body name
+            body = model.body(int(model.geom_bodyid[g])).name.split("/")[-1]
+            rgba = seg_color.get(body)
+        if rgba is None:
+            rgba = [round(float(c), 4) for c in model.geom_rgba[g]]
+        geom_rgba.append(rgba)
+    return geom_rgba
+
+
 def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     print("Composing + exporting NeuroMechFly model (fly + flat ground) ...")
     model = build_model()
 
-    print("Building model_meta.json (timestep, neutral, actuators) ...")
+    print("Building model_meta.json (timestep, neutral, actuators, colors) ...")
     meta = build_meta(model)
     (OUT_DIR / "model_meta.json").write_text(json.dumps(meta, separators=(",", ":")))
 

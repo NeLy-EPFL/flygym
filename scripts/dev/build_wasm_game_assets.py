@@ -24,8 +24,8 @@ Outputs (all under ``wasm/game/assets/``):
     Everything the game needs that is awkward to read from the WASM model at
     runtime: timestep; the neutral keyframe ``qpos`` / ``ctrl``; per position
     actuator info; the adhesion actuators; the (leg, dof) -> ctrl-index mapping;
-    the arena finish line + spawn; the CPG parameters and ``leg_step_time``; and
-    the **baked PreprogrammedSteps tables**
+    a representative RGB per geom; the arena finish line + spawn; the CPG
+    parameters and ``leg_step_time``; and the **baked PreprogrammedSteps tables**
     (per-leg joint-angle trajectories sampled over a phase grid, neutral pose,
     and swing/stance split) that the JS port interpolates instead of SciPy
     cubic splines.
@@ -39,6 +39,7 @@ from pathlib import Path
 
 import mujoco as mj
 import numpy as np
+from build_wasm_viewer_assets import BODY_VERSION, build_geom_colors
 from flygym.anatomy import separate_trochanterfemur_in_dof_name
 from flygym.compose import ContactParams, FlatGroundWorld
 from flygym.utils.math import Rotation3D
@@ -50,8 +51,6 @@ from flygym_demo.complex_terrain.preprogrammed import PreprogrammedSteps
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = REPO_ROOT / "wasm/game/assets"
 MODEL_DIR = OUT_DIR / "model"
-
-BODY_VERSION = "rev2026"
 
 # --- spawn / arena ----------------------------------------------------------
 SPAWN_POSITION = (0.0, 0.0, 0.5)  # xyz in mm; fly starts at the start line facing +x
@@ -307,6 +306,7 @@ def build_meta(model: mj.MjModel, world: SlalomGroundWorld) -> dict:
         "actuators": actuators,
         "adhesion": adhesion,
         "ctrl_index_by_leg_dof": ctrl_index_by_leg_dof,
+        "geom_rgba": build_geom_colors(model),
         "arena": {
             "finish_line": world.finish_line_points,
             "spawn": list(SPAWN_POSITION),

@@ -71,7 +71,7 @@ assets/              (gitignored, generated)
   model/fly.xml      flattened slalom-arena MJCF (+ *.stl meshes)
   model_meta.json    timestep, neutral keyframe, actuators + adhesion, (leg,dof)
                      -> ctrl map, CPG params, baked PreprogrammedSteps tables,
-                     finish line, camera params
+                     finish line, geom colors, camera params
 ```
 
 ## Rebuilding the assets

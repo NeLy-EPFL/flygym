@@ -431,7 +431,7 @@ class Game {
 
     this._buildGround();
     this._buildFinish();
-    this.meshGroup = buildMeshes(this.model);
+    this.meshGroup = buildMeshes(this.model, this.meta);
     this.scene.add(this.meshGroup);
 
     addEventListener('resize', () => this._resize());
