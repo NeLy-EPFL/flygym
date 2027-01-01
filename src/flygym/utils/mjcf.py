@@ -22,6 +22,7 @@ __all__ = [
     "add_actuator",
     "add_texture",
     "add_material",
+    "set_integrator",
     "set_mujoco_globals",
 ]
 
@@ -102,6 +103,7 @@ _INTEGRATORS = {
     "RK4": mj.mjtIntegrator.mjINT_RK4,
     "implicit": mj.mjtIntegrator.mjINT_IMPLICIT,
     "implicitfast": mj.mjtIntegrator.mjINT_IMPLICITFAST,
+    "discrete": mj.mjtIntegrator.mjINT_DISCRETE,
 }
 
 _SOLVERS = {
@@ -267,6 +269,26 @@ def _prm(*values: float) -> list[float]:
 def _limited_enum(value: bool) -> int:
     """MjSpec ``*limited`` fields use the auto/false/true tri-state enum."""
     return mj.mjtLimited.mjLIMITED_TRUE if value else mj.mjtLimited.mjLIMITED_FALSE
+
+
+def set_integrator(option: mj.MjOption, integrator: str) -> None:
+    """Set the integrator, along with the NoSlip variant that suits it.
+
+    With the `discrete` integrator, this also enables the `primalnoslip` flag. NoSlip
+    then runs inside the main constraint solver, which is faster than the default
+    post-processing pass. The number of NoSlip iterations does not change.
+
+    Args:
+        option: Options of a compiled model (`mj_model.opt`), modified in place.
+        integrator: `"Euler"`, `"RK4"`, `"implicit"`, `"implicitfast"` or `"discrete"`.
+    """
+    if integrator not in _INTEGRATORS:
+        raise ValueError(
+            f"Unknown integrator '{integrator}'. Choose from {list(_INTEGRATORS)}."
+        )
+    option.integrator = _INTEGRATORS[integrator]
+    if integrator == "discrete":
+        option.enableflags |= int(mj.mjtEnableBit.mjENBL_PRIMALNOSLIP)
 
 
 def set_mujoco_globals(spec: mj.MjSpec, mujoco_globals_path: PathLike) -> None:

@@ -174,3 +174,18 @@
     ```sh
     apt-get install libegl1-mesa-dev
     ```
+
+## Upgrading with `pip`
+
+If you use `pip` rather than `uv` to upgrade an existing environment from FlyGym 2.1.1 or earlier, uninstall MuJoCo first, because MuJoCo 4.0 [split its Python package](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-0-0-november-6-2026):
+
+```sh
+pip uninstall -y mujoco
+pip install --upgrade flygym  # include the optional dependencies you use, e.g. flygym[warp]
+```
+
+## Intel Macs
+
+FlyGym cannot be installed with `pip` or `uv` alone on Intel Macs, because MuJoCo (since version 3.11) and Numba (since version 0.63) no longer provide prebuilt packages for them. Use Docker or Google Colab instead (see the tabs above). Otherwise, you need to build both from source: see the instructions for [MuJoCo](https://mujoco.readthedocs.io/en/stable/python.html#building-from-source) and [Numba](https://numba.readthedocs.io/en/stable/user/installing.html#installing-from-source).
+
+Macs with Apple silicon (M1 or later) are not affected.

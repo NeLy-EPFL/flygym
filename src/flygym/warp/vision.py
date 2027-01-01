@@ -25,8 +25,8 @@ def wp_average_rays_by_ommatidium(
         packed_rgb (wp.array of shape (n_worlds, n_rays_total), type uint32):
             Color of each ray, packed as `0xAARRGGBB`.
         rgb_adr (wp.array of shape (n_eyes,), type int32):
-            Index of the first ray of each eye. The rays of an eye are ordered by ray
-            number, then by ommatidium.
+            Index of the first ray of each eye. The rays of an eye are ordered by
+            ommatidium, then by ray number.
         pale_type_mask (wp.array of shape (n_ommatidia,), type int32):
             1 for pale and 0 for yellow ommatidia.
         rays_per_ommatidia (int): Number of rays to average.
@@ -34,13 +34,13 @@ def wp_average_rays_by_ommatidium(
             Destination array. Only the channel of each ommatidium's type is written.
     """
     world, eye, ommatidium = wp.tid()
-    n_ommatidia = pale_type_mask.shape[0]
+    first_ray = rgb_adr[eye] + ommatidium * rays_per_ommatidia
     channel = pale_type_mask[ommatidium]
     # Yellow ommatidia read green (bits 8 to 15), pale ones blue (bits 0 to 7)
     shift = wp.uint32(8 * (1 - channel))
     total = wp.uint32(0)
     for i in range(rays_per_ommatidia):
-        color = packed_rgb[world, rgb_adr[eye] + i * n_ommatidia + ommatidium]
+        color = packed_rgb[world, first_ray + i]
         total += (color >> shift) & wp.uint32(0xFF)
     readouts[world, eye, ommatidium, channel] = wp.float32(total) / (
         255.0 * wp.float32(rays_per_ommatidia)
@@ -115,11 +115,11 @@ class EyeRayTracer:
         self._copied_mjw_data = None
         self._pale_type_mask = wp.array(retina.pale_type_mask, dtype=wp.int32)
 
-        # One row per ray and one column per ommatidium (see `_create_context`)
+        # Keep the rays of each ommatidium together: nearby rays are faster to cast
         left, right = retina.get_rays("left"), retina.get_rays("right")
         self._ommatidia_context = self._create_context(
-            origins=np.stack([left[0], right[0]])[:, None],
-            directions=np.stack([left[1], right[1]]),
+            origins=np.stack([left[0], right[0]])[:, :, None],
+            directions=np.stack([left[1], right[1]]).swapaxes(1, 2),
         )
         # Only created if the user queries images, because it needs more memory
         self._image_context = None
@@ -136,8 +136,9 @@ class EyeRayTracer:
         with ours. MuJoCo Warp still moves the rays with the cameras, finds what they
         hit, and computes the colors.
 
-        When rendering ommatidia readings, each "row" is a ray number and each "column"
-        is an ommatidium. Neighboring "pixels" are not neighbors in space.
+        The images are one pixel wide because MuJoCo Warp stores the rays of wider
+        images in tiles, but the colors row by row. With a single column, both are in
+        the order of `directions`, flattened.
 
         This relies on internals of MuJoCo Warp that may change without notice. The
         `test_raytrace_*` tests in tests/warp/test_vision.py check that it works.
@@ -149,11 +150,12 @@ class EyeRayTracer:
                 (2, n_rows, n_cols, 3) for the left and right eyes.
         """
         _, n_rows, n_cols, _ = directions.shape
+        width, height = 1, n_rows * n_cols
         context = mjw.create_render_context(
             self._mj_model,
             nworld=self.n_worlds,
             cam_active=self._eye_camera_ids,
-            cam_res=(n_cols, n_rows),
+            cam_res=(width, height),
             render_rgb=True,
             render_depth=False,
             render_seg=False,
@@ -244,7 +246,7 @@ class EyeRayTracer:
             self._copied_mjw_data = mjw.make_data(self._mj_model)
         for name in (
             "geom_xpos",
-            "geom_xmat",
+            "geom_xquat",
             "cam_xpos",
             "cam_xmat",
             "light_xpos",

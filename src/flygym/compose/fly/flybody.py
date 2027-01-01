@@ -1,7 +1,7 @@
 import warnings
 from os import PathLike
 from fnmatch import filter as filter_with_wildcard
-from typing import Iterable, Any
+from typing import Iterable, Any, override
 
 import mujoco as mj
 import numpy as np
@@ -99,6 +99,11 @@ class FlyBody(BaseFly):
             damping, range).
         actuator_config_path: Path to YAML file with per-actuator gain parameters.
         vision_config_path: Path to YAML file with vision sensor configuration.
+        enable_fluid_forces: Whether to simulate the forces of the air on the body,
+            such as drag and lift. Required for flight but their effects are
+            negligible for walking. When False (default), `option/density` and
+            `option/viscosity` in `mujoco_globals_path` are ignored. Enabling fluid
+            forces slows down the simulation significantly, so do it only for flight.
     """
 
     # The parsed flybody assets are already in mm (FlyGym's convention), so the
@@ -134,7 +139,10 @@ class FlyBody(BaseFly):
         joint_config_path: PathLike = FLYBODY_JOINT_CONFIG_PATH,
         actuator_config_path: PathLike = FLYBODY_ACTUATOR_CONFIG_PATH,
         vision_config_path: PathLike = FLYBODY_DEFAULT_VISION_CONFIG_PATH,
+        enable_fluid_forces: bool = False,
     ) -> None:
+        self.enable_fluid_forces = enable_fluid_forces
+
         with open(all_geom_suffixes_path) as f:
             self.multi_geom_lookup = yaml.safe_load(f)
 
@@ -158,6 +166,14 @@ class FlyBody(BaseFly):
 
         self.jointdof_to_mjcftendon = {}
         self._correct_wing_default_pose()
+
+    @override
+    def apply_mujoco_globals(self, spec: mj.MjSpec) -> None:
+        super().apply_mujoco_globals(spec)
+        if not self.enable_fluid_forces:
+            # MuJoCo skips fluid forces if both are 0
+            spec.option.density = 0
+            spec.option.viscosity = 0
 
     def _resolve_joint_params(self, joint_name: str) -> dict[str, Any]:
         """Resolve joint parameters from grouped or legacy joint config format."""

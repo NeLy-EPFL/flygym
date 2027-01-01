@@ -203,7 +203,7 @@ class BaseFly(BaseCompositionElement):
         # MjSpec.attach() does not merge the child's <option>/<compiler> into the
         # parent, so these must be (re)applied to the world spec that gets compiled.
         self.mujoco_globals_path = mujoco_globals_path
-        set_mujoco_globals(self.mjcf_root, mujoco_globals_path)
+        self.apply_mujoco_globals(self.mjcf_root)
 
         self.skeleton: Skeleton | None = None
 
@@ -246,6 +246,13 @@ class BaseFly(BaseCompositionElement):
         return self._name
 
     @override
+    def apply_mujoco_globals(self, spec: mj.MjSpec) -> None:
+        """Apply the fly's global MuJoCo settings (timestep, gravity, etc.) to a spec.
+
+        This is called for the fly's own spec and for that of the world it is added to.
+        """
+        set_mujoco_globals(spec, self.mujoco_globals_path)
+
     def compile(self) -> tuple[mj.MjModel, mj.MjData]:
         """Compile the fly on its own (e.g. for `preview_model` or `save_xml`).
 

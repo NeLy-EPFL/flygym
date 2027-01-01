@@ -83,9 +83,19 @@ class TestFlyConstruction:
 
     def test_flybody_air_is_in_mm_units(self):
         """Density in g/mm^3 and viscosity in g/(mm*s), like the rest of the model."""
-        mj_model, _ = FlyBody().compile()
+        mj_model, _ = FlyBody(enable_fluid_forces=True).compile()
         assert mj_model.opt.density == pytest.approx(1.28e-6)
         assert mj_model.opt.viscosity == pytest.approx(1.85e-5)
+
+    @pytest.mark.parametrize("enable_fluid_forces", [False, True])
+    def test_flybody_fluid_forces_in_world(self, enable_fluid_forces):
+        """The world applies the fly's MuJoCo settings again, which must not undo it."""
+        fly = FlyBody(enable_fluid_forces=enable_fluid_forces)
+        world = FlatGroundWorld()
+        world.add_fly(fly, [0, 0, 0.7], Rotation3D("quat", [1, 0, 0, 0]))
+        mj_model, _ = world.compile()
+        assert (mj_model.opt.density > 0) == enable_fluid_forces
+        assert (mj_model.opt.viscosity > 0) == enable_fluid_forces
 
     def test_fly_custom_name(self):
         fly = NeuroMechFly(name="myfly")
