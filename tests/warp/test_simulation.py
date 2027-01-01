@@ -1,5 +1,6 @@
 """Tests for flygym.warp.simulation.GPUSimulation."""
 
+import os
 import warnings
 import pytest
 import numpy as np
@@ -119,6 +120,32 @@ class TestGPUSimulationConstruction:
                 positions.append(sim.mjw_data.qpos.numpy()[0, :2])
             creep[enable_noslip] = np.linalg.norm(positions[1] - positions[0])
         assert creep[True] < 0.2 * creep[False]
+
+    @pytest.mark.skipif(
+        os.environ.get("SKIP_RENDERING_TESTS") == "1",
+        reason="SKIP_RENDERING_TESTS=1 (eg. headless GL unavailable on this CI runner)",
+    )
+    def test_option_overrides_survive_recompilation(self):
+        """GPU batch rendering recompiles the model, which must keep the overrides."""
+        fly = NeuroMechFly(name="override_fly")
+        fly.colorize()  # adds textures, which are removed for GPU batch rendering
+        cam = fly.add_tracking_camera()
+        world = FlatGroundWorld()
+        world.add_fly(fly, [0, 0, 0.8], Rotation3D("quat", [1, 0, 0, 0]))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            sim = GPUSimulation(world, n_worlds=2, timestep=5e-4, integrator="discrete")
+            old_model = sim.mj_model
+            sim.set_renderer(cam, use_gpu_batch_rendering=True)
+        assert sim.mj_model is not old_model
+        for model in (sim.mj_model, sim.mjw_model):
+            assert model.opt.integrator == mj.mjtIntegrator.mjINT_DISCRETE
+            assert model.opt.enableflags & mj.mjtEnableBit.mjENBL_PRIMALNOSLIP
+        assert sim.timestep == 5e-4
+        sim.reset()
+        for _ in range(10):
+            sim.step()
+        assert np.isfinite(sim.mjw_data.qpos.numpy()).all()
 
 
 # ==============================================================================
