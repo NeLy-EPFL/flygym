@@ -60,7 +60,8 @@ so the browser needs no SciPy:
   trajectories and scatters them into `data.ctrl` via the baked
   `(leg, dof) -> ctrl-index` map, plus per-leg swing/stance adhesion.
 - **Camera** chases the fly (yaw-smoothed); the **finish** is a geometric
-  path/line-segment crossing test against the white gate at `x = 50 mm`.
+  path/line-segment crossing test against the white gate at `x = 50 mm`,
+  which the arrow at the top of the screen points to.
 
 ## Layout
 

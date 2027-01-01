@@ -29,6 +29,14 @@
         color: rgba(255,255,255,.5); pointer-events: none; font-variant-numeric: tabular-nums;
         text-shadow: 0 1px 2px rgba(0,0,0,.6); text-align: right; }
 
+  /* top center: arrow to the finish line, tilted so that "up" reads as "ahead".
+     game.js rotates the svg. */
+  #goal { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 4;
+        pointer-events: none; perspective: 240px; text-align: center;
+        filter: drop-shadow(0 2px 3px rgba(0,0,0,.7)); }
+  #goal svg { display: block; width: 72px; height: 72px; fill: #ffd54f; }
+  #goal span { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+
   /* bottom: controls help */
   #help { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; z-index: 4;
         font-size: 12px; color: rgba(255,255,255,.72); pointer-events: none; text-align: center;
@@ -97,6 +105,10 @@
     <div id="level"><span class="chip"></span><span id="level-name">CPG control</span></div>
     <div id="timer">0.00</div>
     <div id="best">Best: —</div>
+  </div>
+  <div id="goal">
+    <svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-11 9 0H4V10H-4V0H-9Z"/></svg>
+    <span>Finish</span>
   </div>
   <div id="stats"></div>
   <div id="help"></div>
